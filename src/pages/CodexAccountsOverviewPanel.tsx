@@ -35,6 +35,9 @@ import type { CodexExportFormat } from "../utils/codexExportFormats";
 import type { CodexAccountsViewProps } from "./CodexAccountsView";
 import { CodexAddAccountDialog } from "./CodexAddAccountDialog";
 import { useCodexPelicanStore } from "../stores/useCodexPelicanStore";
+import { AddMenu, InspectionButton } from "../components/codex/inspection/Entries";
+import { InspectionPanel } from "../components/codex/inspection/InspectionPanel";
+import type { View as InspectionView } from "../components/codex/inspection/inspection";
 import { AccountRecycleJob } from "../components/AccountRecycleJob";
 import { AccountRecycleBinButton, AccountRecycleBinModal } from "../components/AccountRecycleBinModal";
 import { emitAccountsChanged } from "../utils/accountSyncEvents";
@@ -392,6 +395,8 @@ export function CodexAccountsOverviewPanel(
   const resetCreditDialogRef = useRef<HTMLDivElement>(null);
   useModalFocusTrap(resetCreditDialogRef, Boolean(resetCreditConfirmAccount));
   const [recycleBinOpen, setRecycleBinOpen] = useState(false);
+  const [inspection, setInspection] = useState<InspectionView | null>(null);
+  const inspectionOpen = inspection === 'quality' || inspection === 'auth';
   const recycleBinButton = <AccountRecycleBinButton onOpen={() => setRecycleBinOpen(true)} />;
   useEffect(() => {
     const reload = () => { void reloadCodexGroups(); };
@@ -602,13 +607,11 @@ export function CodexAccountsOverviewPanel(
               </ResponsiveDisclosure>
             </div>
             <div className="toolbar-right">
-              <button data-guide-add
-                className="btn btn-primary icon-only"
-                onClick={() => openCodexAddModal("tempLogin")}
+              <AddMenu
                 title={t("common.shared.addAccount", "添加账号")}
-              >
-                <Plus size={14} />
-              </button>
+                add={() => openCodexAddModal("tempLogin")}
+                jobs={() => setInspection("jobs")}
+              />
               <AccountGuide platform="codex" active={props.active} ready={page.guideReady}
                 accounts={accounts} currentId={overviewCurrentAccountId} items={props.filteredAccounts} pagination={pagination}
                 open={props.showAddModal || props.batchImportOpen} close={props.closeCodexAddModal} busy={props.importing || props.addStatus === 'loading'} />
@@ -758,6 +761,7 @@ export function CodexAccountsOverviewPanel(
                 <button type="button" className="btn btn-secondary" onClick={() => useCodexPelicanStore.getState().open([...selected])}>
                   <Play size={14} /><span>{t('pelican.title')}</span>
                 </button>
+                <InspectionButton open={inspectionOpen} toggle={() => setInspection(inspectionOpen ? null : "quality")} />
                 {recycleBinButton}
                 {hasDetectableFullQuotaWakeupAccounts && (
                   <button
@@ -820,6 +824,8 @@ export function CodexAccountsOverviewPanel(
             </div>
           )}
 
+          <InspectionPanel view={props.active ? inspection : null} change={setInspection}
+            accounts={accounts} selected={selected} />
           {loading && overviewAccounts.length === 0 ? (
             <div className="loading-container">
               <RefreshCw size={24} className="loading-spinner" />

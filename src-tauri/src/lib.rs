@@ -3,6 +3,7 @@
 #![recursion_limit = "256"]
 
 mod commands;
+mod inspection;
 pub mod error;
 mod models;
 mod modules;
@@ -868,6 +869,7 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            inspection::codex_inspection,
             commands::codex_pelican::codex_pelican_start,
             commands::codex_pelican::codex_pelican_retry,
             commands::codex_pelican::codex_pelican_active,

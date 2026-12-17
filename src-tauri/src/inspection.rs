@@ -1,0 +1,332 @@
+//! Only the main window may read the two loopback services. Never forward raw
+//! responses, request errors, labels, questions or bootstrap credentials to JS.
+use reqwest::{redirect::Policy, Client, RequestBuilder};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::time::Duration;
+use uuid::Uuid;
+
+#[cfg(test)]
+mod tests;
+
+const OFFLINE: &str = "offline";
+const INCOMPATIBLE: &str = "incompatible";
+type Result<T> = std::result::Result<T, &'static str>;
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Query {
+    Pool {},
+    Jobs {
+        page: u16,
+    },
+    Detail {
+        id: Uuid,
+    },
+    Save {
+        original: Value,
+        edit: Edit,
+        enabled: bool,
+        confirmed: bool,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Edit {
+    model: String,
+    effort: String,
+    interval_minutes: u16,
+    concurrency: u8,
+    bank_mode: String,
+}
+
+fn code<'a>(field: &'a Value, choices: &str) -> &'a str {
+    field
+        .as_str()
+        .filter(|v| choices.split_ascii_whitespace().any(|s| s == *v))
+        .unwrap_or("unknown")
+}
+
+fn time(field: &Value) -> Option<i64> {
+    field
+        .as_i64()
+        .or_else(|| {
+            chrono::DateTime::parse_from_rfc3339(field.as_str()?)
+                .ok()
+                .map(|v| v.timestamp_millis())
+        })
+        .filter(|t| (1..=8_640_000_000_000_000).contains(t))
+}
+
+fn job_view(job: &Value, detail: bool) -> Result<Value> {
+    let id = Uuid::parse_str(job["id"].as_str().ok_or(INCOMPATIBLE)?).map_err(|_| INCOMPATIBLE)?;
+    let label = job["email"]
+        .as_str()
+        .and_then(|s| s.chars().next())
+        .filter(|c| c.is_ascii_alphanumeric())
+        .unwrap_or('*');
+    let mut safe = json!({
+        "id":id, "label":format!("{}*** · {}",label,&id.to_string()[..8]),
+        "status":code(&job["status"], "queued starting working password email_otp mfa_otp totp_setup_otp phone phone_otp completed failed canceled reauth_required resume_available finalizing refreshing"),
+        "started":time(&job["lastOperationAt"]).or_else(||time(&job["createdAt"])), "updated":time(&job["updatedAt"])
+    });
+    if detail {
+        let error = job["smsError"].as_str().unwrap_or_default();
+        let status = job["smsStatus"].as_str().unwrap_or_default();
+        let sms = match status {
+            "error" if error.contains("短信超时") || error.contains("等待短信超时") => {
+                "等待短信超时"
+            }
+            "error" if error.contains("未通过验证") || error.contains("已提交过") => {
+                "验证码未通过"
+            }
+            "error" if error.contains("读取") || error.contains("查询") => "读取异常",
+            "error" => "接码异常",
+            "waiting_sms" if !error.is_empty() => "读取异常，正在重试",
+            "waiting_sms" => "等待短信",
+            "requesting" => "请求中",
+            "number_acquired" => "等待发送",
+            "submitted" | "manual_submitted" => "已提交",
+            "submitting" => "正在提交",
+            "completed" => "已完成",
+            _ => "暂无接码记录",
+        };
+        safe["sms"] = json!(sms);
+        safe["delivery"] = json!(if matches!(status, "submitting" | "submitted") {
+            "助手已读取"
+        } else {
+            "送达情况未知"
+        });
+        safe["issue"] = json!(if job["securityCheckRequired"] == true {
+            "请本人在原流程确认安全验证"
+        } else if job["lastError"].as_str().is_some_and(|s| !s.is_empty()) {
+            "登录未完成，请在本机工作台核对"
+        } else {
+            ""
+        });
+    }
+    Ok(safe)
+}
+
+fn valid_model(s: &str) -> bool {
+    (1..=101).contains(&s.len())
+        && s.as_bytes()[0].is_ascii_alphanumeric()
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+}
+
+fn model(v: &Value) -> &str {
+    v.as_str().filter(|s| valid_model(s)).unwrap_or("")
+}
+const EFFORT: &str = "low medium high xhigh max";
+const BANK: &str = "builtin combined custom";
+const REASONS: &str = "correct wrong_answer format_error matcher_error request_failed invalid_answer auth_required quota access_denied upstream_error network_error timeout incomplete cancelled model_mismatch model_capacity rate_limit stale_result manual_pause manual_removed policy_changed";
+fn round(v: &Value) -> Value {
+    json!({"at":time(&v["at"]), "model":model(&v["model"]), "effort":code(&v["effort"],EFFORT),
+        "result":code(&v["result"],"passed failed ungraded"), "reason":code(&v["reason"],REASONS),
+        "plannedCount":v["plannedCount"].as_u64(), "passedCount":v["passedCount"].as_u64(), "completedCount":v["completedCount"].as_u64()})
+}
+
+fn account_key(row: &Value) -> Result<String> {
+    let id = row["accountId"]
+        .as_str()
+        .filter(|v| !v.is_empty() && v.len() <= 180)
+        .ok_or(INCOMPATIBLE)?;
+    Ok(format!("{:x}", Sha256::digest(id.as_bytes())))
+}
+
+fn quality_record(row: &Value) -> Result<Value> {
+    let history = row["history"].as_array().ok_or(INCOMPATIBLE)?;
+    Ok(
+        json!({"id":account_key(row)?, "phase":code(&row["phase"],"active isolated confirming restore_pending remove_pending manual_pause manual_removed deleted review"),
+        "reason":code(&row["reason"],REASONS), "failStreak":row["failStreak"].as_u64().unwrap_or_default(),
+        "lastCheckedAt":time(&row["lastCheckedAt"]), "nextDueAt":time(&row["nextDueAt"]),
+        "checking":row["checking"]==true, "queued":row["queued"]==true, "scheduled":row["scheduled"]==true,
+        "history":history.iter().rev().take(12).rev().map(round).collect::<Vec<_>>() }),
+    )
+}
+
+fn auth_record(row: &Value) -> Result<Value> {
+    Ok(
+        json!({"id":account_key(row)?, "observedAt":time(&row["observedAt"]),
+        "jobId":row["jobId"].as_str().and_then(|id|Uuid::parse_str(id).ok()),
+        "stage":code(&row["stage"],"dispatching running waiting syncing cooldown exhausted deferred recovered healthy failed blocked unmanaged import_error paused not_in_pool waiting_pool waiting_connection"),
+        "reason":code(&row["reason"],"upstream_unauthorized refresh_token_expired refresh_token_reused refresh_token_revoked token_expired token_revoked token_invalidated invalid_token invalid_grant authentication_error login_required reauthentication_required account_disabled")}),
+    )
+}
+
+fn monitor(v: &Value, project: fn(&Value) -> Result<Value>) -> Result<Value> {
+    let records = v["records"].as_array().ok_or(INCOMPATIBLE)?;
+    Ok(
+        json!({"enabled":v["enabled"].as_bool().ok_or(INCOMPATIBLE)?, "running":v["running"].as_bool().ok_or(INCOMPATIBLE)?,
+        "lastCheckAt":time(&v["lastCheckAt"]), "nextCheckAt":time(&v["nextCheckAt"]),
+        "error":!v["lastError"].is_null() && v["lastError"]!="",
+        "records":records.iter().map(project).collect::<Result<Vec<_>>>()?}),
+    )
+}
+
+fn pool_view(pool: &Value) -> Result<Value> {
+    let q = &pool["qualityMonitor"];
+    let s = &q["settings"];
+    let mut quality = monitor(q, quality_record)?;
+    let settings = json!({
+        "model":model(&s["model"]), "effort":code(&s["effort"],EFFORT),
+        "intervalMinutes":s["intervalMinutes"].as_u64().ok_or(INCOMPATIBLE)?,
+        "concurrency":s["concurrency"].as_u64().ok_or(INCOMPATIBLE)?,
+        "bankMode":code(&s["bankMode"],BANK), "scheduleType":code(&s["scheduleType"],"interval daily cron"),
+        "actionEnabled":s["actionEnabled"].as_bool().ok_or(INCOMPATIBLE)?,
+        "customCount":s["questions"].as_array().ok_or(INCOMPATIBLE)?.iter().filter(|row|row["enabled"]==true).count(),
+        "errorPolicy":code(&s["errorPolicy"],"record fail"), "degradeThreshold":s["degradeThreshold"].as_u64().ok_or(INCOMPATIBLE)?
+    });
+    if settings["model"] == ""
+        || settings
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|v| v == "unknown")
+    {
+        return Err(INCOMPATIBLE);
+    }
+    quality["settings"] = settings;
+    Ok(
+        json!({"connected":pool["connected"].as_bool().ok_or(INCOMPATIBLE)?,
+        "quality":quality, "auth":monitor(&pool["authMonitor"],auth_record)?}),
+    )
+}
+
+fn save_body(
+    view: &Value,
+    original: &Value,
+    edit: &Edit,
+    enabled: bool,
+    confirmed: bool,
+) -> Result<Value> {
+    let current = &view["quality"];
+    if current["settings"] != *original || current["running"] == true {
+        return Err("changed");
+    }
+    if enabled && !confirmed {
+        return Err("consent");
+    }
+    if !valid_model(&edit.model)
+        || !EFFORT.split_whitespace().any(|s| s == edit.effort)
+        || !BANK.split_whitespace().any(|s| s == edit.bank_mode)
+        || !(1..=10080).contains(&edit.interval_minutes)
+        || !(1..=16).contains(&edit.concurrency)
+        || (edit.bank_mode != "builtin" && original["customCount"] == 0)
+        || (original["scheduleType"] != "interval"
+            && original["intervalMinutes"] != edit.interval_minutes)
+    {
+        return Err("invalid");
+    }
+    let mut settings = json!(edit);
+    if enabled && current["enabled"] == false {
+        settings["actionEnabled"] = json!(false);
+        settings["errorPolicy"] = json!("record");
+    }
+    Ok(json!({"enabled":enabled,"settings":settings}))
+}
+
+async fn read(request: RequestBuilder, limit: usize) -> Result<Value> {
+    let mut response = request.send().await.map_err(|_| OFFLINE)?;
+    if !response.status().is_success() {
+        return Err(if response.status().is_client_error() {
+            INCOMPATIBLE
+        } else {
+            OFFLINE
+        });
+    }
+    let mut bytes = Vec::new();
+    while let Some(part) = response.chunk().await.map_err(|_| OFFLINE)? {
+        if part.len() > limit - bytes.len() {
+            return Err(INCOMPATIBLE);
+        }
+        bytes.extend_from_slice(&part);
+    }
+    serde_json::from_slice(&bytes).map_err(|_| INCOMPATIBLE)
+}
+
+async fn execute(query: Query, origin: &str) -> Result<Value> {
+    let client = Client::builder()
+        .no_proxy()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|_| OFFLINE)?;
+    let bootstrap = read(client.get(format!("{origin}/api/bootstrap")), 128 * 1024).await?;
+    let token = bootstrap["token"]
+        .as_str()
+        .filter(|t| !t.is_empty() && t.len() <= 256)
+        .ok_or(INCOMPATIBLE)?;
+    let header = if matches!(query, Query::Jobs { .. } | Query::Detail { .. }) {
+        "x-console-token"
+    } else {
+        "x-assistant-token"
+    };
+    let get = |path: &str| {
+        read(
+            client.get(format!("{origin}{path}")).header(header, token),
+            16 * 1024 * 1024,
+        )
+    };
+    match query {
+        Query::Pool {} => pool_view(&get("/api/pool").await?),
+        Query::Jobs { page } => {
+            let response = get(&format!("/api/jobs?page={}", page.max(1))).await?;
+            let rows = response["jobs"].as_array().ok_or(INCOMPATIBLE)?;
+            let pagination = &response["pagination"];
+            Ok(
+                json!({"jobs":rows.iter().map(|j|job_view(j,false)).collect::<Result<Vec<_>>>()?,
+                "page":pagination["page"].as_u64().ok_or(INCOMPATIBLE)?, "pages":pagination["totalPages"].as_u64().ok_or(INCOMPATIBLE)?}),
+            )
+        }
+        Query::Detail { id } => {
+            let response = get(&format!("/api/jobs/{id}")).await?;
+            let detail = job_view(&response["job"], true)?;
+            if detail["id"] != id.to_string() {
+                return Err(INCOMPATIBLE);
+            }
+            Ok(detail)
+        }
+        Query::Save {
+            original,
+            edit,
+            enabled,
+            confirmed,
+        } => {
+            static SAVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+            let _guard = SAVE.try_lock().map_err(|_| "changed")?;
+            let view = pool_view(&get("/api/pool").await?)?;
+            if original["enabled"] != view["quality"]["enabled"] {
+                return Err("changed");
+            }
+            let body = save_body(&view, &original["settings"], &edit, enabled, confirmed)?;
+            let response = read(
+                client
+                    .post(format!("{origin}/api/pool/quality-monitor"))
+                    .header(header, token)
+                    .json(&body),
+                16 * 1024 * 1024,
+            )
+            .await?;
+            pool_view(&response)
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn codex_inspection(
+    window: tauri::WebviewWindow,
+    query: Query,
+) -> std::result::Result<Value, &'static str> {
+    if window.label() != "main" {
+        return Err("denied");
+    }
+    let origin = match query {
+        Query::Jobs { .. } | Query::Detail { .. } => "http://127.0.0.1:4399",
+        _ => "http://127.0.0.1:4401",
+    };
+    execute(query, origin).await
+}

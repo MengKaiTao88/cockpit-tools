@@ -1,0 +1,98 @@
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { AddMenu, InspectionButton } from '../../src/components/codex/inspection/Entries';
+import { InspectionPanel } from '../../src/components/codex/inspection/InspectionPanel';
+import { CODEX_PELICAN_DEFAULT_PROMPT } from '../../src/types/codexPelican';
+import { accountKey } from '../../src/components/codex/inspection/service';
+
+const accounts = [{ id: 'sample', email: 'sample@example.invalid' }];
+const selected = new Set(['sample']);
+const job = { id: 'mock', label: 's***', status: 'phone_otp', started: 614000, updated: 789000 };
+const round = { result: 'failed', reason: 'wrong_answer', at: 2000, model: 'test', effort: 'high',
+  plannedCount: 3, completedCount: 3, passedCount: 2 };
+const monitor = { enabled: false, running: false, lastCheckAt: 1000 };
+const pool = { connected: true, quality: { ...monitor,
+  settings: { model: 'test', bankMode: 'builtin', effort: 'high', intervalMinutes: 60, concurrency: 2, scheduleType: 'interval' },
+  records: [{ id: 'sample', phase: 'active', failStreak: 1, history: [round], lastCheckedAt: 2000 }] },
+  auth: { ...monitor, records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }] } };
+let offline = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
+window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
+  if (cmd === 'plugin:opener|open_url') { opened = args.url; return; }
+  if (cmd === 'codex_pelican_history') return { items: [true, false].map(hasHtml => ({
+    prompt: CODEX_PELICAN_DEFAULT_PROMPT, items: [{ accountId: 'sample', status: 'completed', hasHtml }]
+  })) };
+  if (cmd === 'codex_pelican_artifact') return { html: '<svg onload="alert(1)"><script>CANARY_SECRET</script><image href="https://example.invalid"/><circle r="4" fill="url(https://example.invalid)"/></svg>' };
+  if (cmd !== 'codex_inspection') throw Error('unexpected command');
+  if (args.query.kind === 'save') writes++;
+  if (offline) throw 'offline';
+  reads++;
+  if (args.query.kind === 'jobs') return { jobs: [job], page: 1, pages: 1 };
+  if (args.query.kind === 'detail') return { ...job, sms: '等待短信超时', delivery: '送达情况未知' };
+  return pool;
+} };
+function Fixture() {
+  const [view, change] = useState(null);
+  const open = view === 'quality' || view === 'auth';
+  return <>
+    <input value="保留筛选" readOnly />
+    <AddMenu title="添加账号" add={() => added++} jobs={() => change('jobs')} />
+    <button onClick={() => native++}>账号测智</button>
+    <InspectionButton open={open} toggle={() => change(open ? null : 'quality')} />
+    <InspectionPanel accounts={accounts} selected={selected} view={view} change={change} />
+  </>;
+}
+const wait = () => new Promise(resolve => setTimeout(resolve, 32));
+const check = (ok, why) => { if (!ok) throw new Error(why); };
+const buttons = () => [...document.querySelectorAll('button')].filter(b => b.getClientRects().length);
+const find = text => buttons().find(b => (b.ariaLabel || b.innerText).trim() === text);
+const click = async text => { check(find(text), 'missing ' + text); find(text).click(); await wait(); };
+const has = text => document.body.innerText.includes(text);
+async function exercise() {
+  pool.auth.records[0].id = pool.quality.records[0].id = await accountKey('sample');
+  createRoot(document.getElementById('root')).render(<Fixture />);
+  await wait();
+  check(reads === 0 && buttons().filter(b => b.innerText === '自动巡检').length === 1, 'closed state');
+  await click('账号测智');
+  await click('自动巡检');
+  check(has('初次异常') && has('答错'), 'incorrect answer');
+  await click('记录');
+  check(has('2/3'), 'history');
+  await click('绘图');
+  for (let i=0; i<20 && !document.querySelector('img'); i++) await wait();
+  const img = document.querySelector('img');
+  check(img && !/script|onload|example.invalid|CANARY|url\(/.test(decodeURIComponent(img.src)) && has('缺图'), 'static image');
+  await click('设置');
+  document.querySelector('.inspection-settings input[type=checkbox]').click();
+  await wait();
+  check(find('保存设置').disabled && has('消耗模型额度'), 'cost consent');
+  await click('掉线巡检');
+  check(has('导入未确认') && !has('接码管理'), 'auth');
+  await click('查看任务');
+  check(has('接码管理') && has('送达情况未知') && has('最后活动') && has('发起时间'), 'detail');
+  await click('收起面板');
+  await click('添加账号 / 登录任务');
+  await click('添加账号');
+  await click('添加账号 / 登录任务');
+  await click('登录任务');
+  check(!has('接码管理'), 'list privacy');
+  await click('任务详情');
+  check(has('等待短信超时'), 'timeout');
+  await click('收起面板');
+  offline = true;
+  await click('自动巡检');
+  await click('备用工作台');
+  await click('账号测智');
+  check(opened === 'http://127.0.0.1:4399/#login' && native === 2 && added === 1, 'fallback or native actions');
+  offline = false;
+  await click('重新连接');
+  check(has('上次检查') && !writes && document.querySelector('input').value === '保留筛选', 'reconnect');
+  for (const theme of ['dark', 'light']) {
+    document.body.dataset.theme = theme;
+    document.getElementById('root').style.width = '350px';
+    await wait();
+    const panel = document.querySelector('section');
+    check(panel.scrollWidth <= panel.clientWidth + 1 && find('自动巡检') && find('添加账号 / 登录任务'), 'overflow');
+  }
+  document.body.dataset.test = 'passed';
+}
+exercise().catch(e => { document.body.dataset.test = 'failed'; document.body.dataset.step = e.message; });

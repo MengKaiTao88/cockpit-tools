@@ -1,0 +1,34 @@
+import { useRef } from 'react';
+import { ListChecks, Plus, ScanLine, UserPlus } from 'lucide-react';
+import './inspection.css';
+
+export function AddMenu({ title, add, jobs }: { title: string; add: () => void; jobs: () => void }) {
+  const menu = useRef<HTMLDivElement>(null);
+  const choose = (action: () => void) => {
+    menu.current?.hidePopover();
+    action();
+  };
+  return <>
+    <button data-guide-add type="button" className="btn btn-primary icon-only"
+      title={title + ' / 登录任务'} aria-label={title + ' / 登录任务'} popoverTarget="codex-add-options"
+      onClick={event => {
+        if (!menu.current) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        menu.current.style.left = Math.max(6, rect.right - 168) + 'px';
+        menu.current.style.top = Math.min(window.innerHeight - 112, rect.bottom + 6) + 'px';
+      }}>
+      <Plus size={14} />
+    </button>
+    <div id="codex-add-options" ref={menu} popover="auto" className="inspection-menu">
+      <button type="button" onClick={() => choose(add)}><UserPlus size={15} />{title}</button>
+      <button type="button" onClick={() => choose(jobs)}><ListChecks size={15} />登录任务</button>
+    </div>
+  </>;
+}
+
+export function InspectionButton({ open, toggle }: { open: boolean; toggle: () => void }) {
+  return <button type="button" aria-expanded={open} aria-controls="codex-inspection"
+    className="btn btn-secondary inspection-trigger" onClick={toggle} title="自动巡检">
+    <ScanLine size={15} /><span>自动巡检</span>
+  </button>;
+}

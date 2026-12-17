@@ -1,0 +1,113 @@
+use super::*;
+
+const ID: &str = "00000000-0000-4000-8000-000000000001";
+
+#[tokio::test]
+async fn reads_only_the_mock_assistant_and_rejects_redirects() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        for i in 0..3 {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = vec![];
+            while !bytes.ends_with(b"\r\n\r\n") {
+                assert!(bytes.len() < 4096);
+                bytes.push(socket.read_u8().await.unwrap());
+            }
+            let request = String::from_utf8(bytes).unwrap().to_lowercase();
+            let body = match i {
+                0 => {
+                    assert!(request.starts_with("get /api/bootstrap "));
+                    json!({"token":"mock-only"}).to_string()
+                }
+                1 => {
+                    assert!(request.starts_with("get /api/pool "));
+                    assert!(request.contains("x-assistant-token: mock-only"));
+                    fixture().to_string()
+                }
+                _ => {
+                    socket.write_all(b"HTTP/1.1 302 Found\r\nLocation: /never-follow\r\nContent-Length: 0\r\n\r\n").await.unwrap();
+                    break;
+                }
+            };
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(response.as_bytes()).await.unwrap();
+        }
+    });
+    let pool = execute(Query::Pool {}, &origin).await.unwrap();
+    assert_eq!(pool["auth"]["records"][0]["stage"], "import_error");
+    assert!(!pool.to_string().contains("CANARY"));
+    assert!(execute(Query::Pool {}, &origin).await.is_err());
+    server.await.unwrap();
+}
+
+#[test]
+fn no_secrets_or_unconfirmed_delivery() {
+    let mut job = json!({"id":ID, "status":"phone_otp", "email":"demo@example.invalid",
+        "smsStatus":"error", "smsError":"等待平台短信超时 CANARY_SECRET", "lastError":"CANARY_SECRET",
+        "totpSetupSecret":"CANARY_SECRET", "currentPhone":"CANARY_SECRET",
+        "createdAt":"2026-01-01T01:00:00Z","updatedAt":"2026-01-01T02:00:00Z"});
+    let list = job_view(&job, false).unwrap();
+    assert!(list.get("sms").is_none());
+    let detail = job_view(&job, true).unwrap();
+    assert_eq!(detail["delivery"], "送达情况未知");
+    assert_eq!(detail["sms"], "等待短信超时");
+    assert_ne!(detail["updated"], detail["started"]);
+    assert!(!detail.to_string().contains("CANARY"));
+    assert!(!detail.to_string().contains("@"));
+    job["smsError"] = json!("读取失败 CANARY_SECRET");
+    assert_eq!(job_view(&job, true).unwrap()["sms"], "读取异常");
+    job["smsStatus"] = json!("submitted");
+    job["smsError"] = Value::Null;
+    assert_eq!(job_view(&job, true).unwrap()["delivery"], "助手已读取");
+}
+
+fn fixture() -> Value {
+    json!({"connected":true, "qualityMonitor":{"running":false,"enabled":false,"settings":{
+        "actionEnabled":true, "errorPolicy":"record", "degradeThreshold":3, "model":"mock", "effort":"high",
+        "bankMode":"builtin","scheduleType":"interval","intervalMinutes":30,"concurrency":1,
+        "questions":[{"answer":"CANARY_SECRET","enabled":true}]},
+        "records":[{"accountId":"sample","label":"CANARY_SECRET","phase":"active","history":[]}]},
+        "authMonitor":{"running":false,"enabled":false,"records":[{"accountId":"sample","email":"CANARY_SECRET","jobId":ID,"stage":"import_error"}]}})
+}
+
+#[test]
+fn pool_is_projected_and_unsupported_contracts_fail_closed() {
+    let view = pool_view(&fixture()).unwrap();
+    assert!(!view.to_string().contains("CANARY"));
+    assert_eq!(
+        view["quality"]["records"][0]["id"],
+        view["auth"]["records"][0]["id"]
+    );
+    assert_eq!(view["auth"]["records"][0]["jobId"], ID);
+    assert!(pool_view(&json!({})).is_err());
+    assert!(serde_json::from_value::<Query>(
+        json!({"kind":"pool","url":"https://example.invalid"})
+    )
+    .is_err());
+    assert!(serde_json::from_value::<Query>(json!({"kind":"detail","id":"../../other"})).is_err());
+}
+
+#[test]
+fn starting_requires_consent_and_defaults_to_observation() {
+    let view = pool_view(&fixture()).unwrap();
+    let settings = &view["quality"]["settings"];
+    let edit: Edit = serde_json::from_value(json!({"model":"mock","effort":"high","bankMode":"custom","intervalMinutes":60,"concurrency":2})).unwrap();
+    assert!(save_body(&view, settings, &edit, true, false).is_err());
+    assert!(save_body(&view, &json!({}), &edit, true, true).is_err());
+    let body = save_body(&view, settings, &edit, true, true).unwrap();
+    assert_eq!(body["settings"]["actionEnabled"], false);
+    assert!(body["settings"].get("questions").is_none());
+    let mut active = view.clone();
+    active["quality"]["enabled"] = json!(true);
+    assert!(
+        save_body(&active, settings, &edit, true, true).unwrap()["settings"]
+            .get("actionEnabled")
+            .is_none()
+    );
+}

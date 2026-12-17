@@ -1,0 +1,112 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ExternalLink, Settings2, X } from 'lucide-react';
+import { watch, type Query, type Jobs, type Job, type Pool, type View } from './inspection';
+import { accountKey, openWorkbench, request } from './service';
+import { AuthRecords, JobDetails, JobList, QualityRecords, time } from './Records';
+import { SettingsForm } from './SettingsForm';
+import build from './build.json';
+
+type Props = {
+  view: View | null; change: (view: View | null) => void;
+  accounts: ReadonlyArray<{ id: string; email: string }>; selected: ReadonlySet<string>;
+};
+
+function useSnapshot(query: Query | null) {
+  const [snapshot, setSnapshot] = useState<{ query: Query; data?: Pool | Job | Jobs; error?: string }>();
+  useEffect(() => {
+    if (!query) return;
+    return watch(() => request(query), data => setSnapshot({ query, data }),
+      error => setSnapshot({ query, error: error === 'incompatible'
+        ? '本机服务接口不兼容，请核对助手版本或任务是否仍存在。'
+        : '本机服务暂时无法连接，请检查助手是否已启动。' }));
+  }, [query]);
+  return snapshot?.query === query ? snapshot : undefined;
+}
+
+function useAccountIndex(accounts: Props['accounts'], active: boolean) {
+  const [index, setIndex] = useState(new Map<string, { id: string; label: string }>());
+  useEffect(() => {
+    if (!active) return;
+    let closed = false;
+    void Promise.all(accounts.map(async ({ id, email }) =>
+      [await accountKey(id), { id, label: (email?.slice(0, 1) || '*') + '***' }] as const))
+      .then(pairs => { if (!closed) setIndex(new Map(pairs)); })
+      .catch(() => { if (!closed) setIndex(new Map()); });
+    return () => { closed = true; };
+  }, [accounts, active]);
+  return index;
+}
+
+export function InspectionPanel({ view, change, accounts, selected }: Props) {
+  const [page, setPage] = useState(1);
+  const [detail, setDetail] = useState<{ id: string; from: View }>();
+  const [revision, refresh] = useState(0);
+  const [settings, showSettings] = useState(false);
+  const [onlySelected, filter] = useState(false);
+  const [fallbackError, setFallbackError] = useState(false);
+  const task = detail?.from === view ? detail.id : null;
+  const inPool = !!view && view !== 'jobs' && !task;
+  const query = useMemo<Query | null>(() => {
+    if (!view) return null;
+    if (task) return { kind: 'detail', id: task };
+    return view === 'jobs' ? { kind: 'jobs', page } : { kind: 'pool' };
+  }, [view, task, page, revision]);
+  const snapshot = useSnapshot(query);
+  const index = useAccountIndex(accounts, inPool);
+  if (!view) return null;
+  const data = snapshot?.data;
+  const pool = data && 'quality' in data ? data : undefined;
+  const mode = view === 'auth' ? 'auth' : 'quality';
+  const monitor = pool?.[mode];
+  const match = (row: { id: string }) => !onlySelected || !selected.size || selected.has(index.get(row.id)?.id ?? '');
+  const label = (id: string) => (index.get(id)?.label ?? '账号') + ' · ' + id.slice(0, 6);
+  const openTask = (id: string) => setDetail({ id, from: view });
+  const navigate = (next: View | null) => {
+    setDetail(undefined);
+    showSettings(false);
+    change(next);
+  };
+  return <section className="inspection-panel" id="codex-inspection" aria-label={inPool ? '自动巡检' : '登录任务'}>
+    <header className="inspection-line">
+      {task ? <button type="button" onClick={() => setDetail(undefined)}>‹ 返回{view === 'auth' ? '掉线巡检' : '登录任务'}</button>
+        : view === 'jobs' ? <strong>登录任务</strong> : <>
+          <button type="button" aria-pressed={view === 'quality'} onClick={() => navigate('quality')}>智力巡检</button>
+          <button type="button" aria-pressed={view === 'auth'} onClick={() => navigate('auth')}>掉线巡检</button>
+        </>}
+      <span className="inspection-spacer" />
+      {inPool && view === 'quality' && pool &&
+        <button type="button" aria-expanded={settings} onClick={() => showSettings(!settings)}><Settings2 size={14} />设置</button>}
+      <button type="button" onClick={() => void openWorkbench().catch(() => setFallbackError(true))}>
+        <ExternalLink size={14} />备用工作台
+      </button>
+      <button type="button" aria-label="收起面板" onClick={() => navigate(null)}><X size={16} /></button>
+    </header>
+    {fallbackError && <p role="alert">请在浏览器中打开 http://127.0.0.1:4399/#login</p>}
+    {!snapshot && <p role="status">正在读取本机状态…</p>}
+    {snapshot?.error && <div role="alert">{snapshot.error}
+      <button type="button" onClick={() => refresh(n => n + 1)}>重新连接</button></div>}
+    {data && 'jobs' in data && <JobList data={data} page={setPage} detail={openTask} />}
+    {data && 'status' in data && <JobDetails job={data} />}
+    {pool && monitor && <>
+      <div className="inspection-line inspection-summary">
+        <strong>{monitor.running ? '执行中' : monitor.enabled ? '已启用' : '未启用'}</strong>
+        <span>上次检查 {time(monitor.lastCheckAt)}</span>
+        <span>下次计划 {monitor.enabled ? time(monitor.nextCheckAt) : '无'}</span>
+        {!!selected.size && <label><input type="checkbox" checked={onlySelected} onChange={e => filter(e.target.checked)} /> 仅看已选（{selected.size}）</label>}
+      </div>
+      {(!pool.connected || monitor.error) && <div role="alert">
+        {!pool.connected ? '助手与账号池连接中断，下方为已有记录。' : '上次巡检未正常完成，请在备用工作台核对。'}
+        <button type="button" onClick={() => refresh(n => n + 1)}>重新连接</button>
+      </div>}
+      {view === 'quality' && settings && <SettingsForm quality={pool.quality}
+        done={() => { showSettings(false); refresh(n => n + 1); }} />}
+      <div className="inspection-records">
+        {!monitor.records.some(match) && <p>暂无匹配的巡检记录</p>}
+        {view === 'quality'
+          ? <QualityRecords rows={pool.quality.records.filter(match)} label={label} />
+          : <AuthRecords rows={pool.auth.records.filter(match)} label={label} detail={openTask} />}
+      </div>
+    </>}
+    <footer>官方基线 {build.baseline} · 增强版 {build.version} {build.commit.slice(0, 8)} · {build.signed ? '更新状态见应用设置' : '未签名测试版，自动更新已关闭'}</footer>
+  </section>;
+}
