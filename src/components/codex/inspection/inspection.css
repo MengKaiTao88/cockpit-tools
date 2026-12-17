@@ -73,6 +73,22 @@
 .inspection-row > * { min-width: 0; }
 .inspection-row button:not(.btn) { color: var(--primary); }
 .inspection-settings { display: grid; gap: 10px; padding: 10px 0; }
+.inspection-sms {
+  margin: 8px 0;
+  padding: 12px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.inspection-sms .inspection-provider {
+  padding: 2px 7px;
+  border-radius: 5px;
+  color: var(--primary, #2563eb);
+  background: color-mix(in srgb, var(--primary, #2563eb) 10%, transparent);
+}
+.inspection-sms .inspection-line { margin-top: 6px; }
+.inspection-sms .inspection-settings { padding-bottom: 0; }
+.inspection-panel .inspection-sms button:not(.btn):first-child { color: var(--primary, #2563eb); }
 .inspection-settings fieldset, .inspection-drawings {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));

@@ -47,9 +47,16 @@ export type Pool = Personal & {
 export type Job = Personal & {
   id: string; label: string; status: string; started: number | null; updated: number | null;
   accepted?: boolean; smsAt?: number; attempt?: number; sms?: string; delivery?: string; issue?: string;
+  automation?: boolean | null; provider?: string | null;
+  pendingCancellations?: number | null; failedCancellations?: number | null;
 };
+export type SmsLimits = { cents: number; attempts: number | null };
+export type SmsSettings = { providers: string[]; limits: SmsLimits };
 export type Jobs = Personal & { page: number; pages: number; jobs: Job[] };
 export type Query = { kind: 'pool' } | { kind: 'jobs'; page: number } | { kind: 'detail'; id: string }
+  | { kind: 'smsSettings' }
+  | { kind: 'restrictSms'; original: SmsLimits; limits: SmsLimits; confirmed: true }
+  | { kind: 'stopSms'; confirmed: true }
   | { kind: 'check'; account: string; previous: string | null; version: string; confirmed: boolean }
   | { kind: 'authorize'; account: string; version: string; confirmed: boolean }
   | { kind: 'reconcile'; account: string; previous: string; version: string; confirmed: boolean }

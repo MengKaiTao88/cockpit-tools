@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 mod projection;
 mod personal;
+mod sms;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,15 @@ pub enum Query {
     },
     Detail {
         id: Uuid,
+    },
+    SmsSettings {},
+    RestrictSms {
+        original: sms::Limits,
+        limits: sms::Limits,
+        confirmed: bool,
+    },
+    StopSms {
+        confirmed: bool,
     },
     Configure {
         version: String,
@@ -151,15 +161,26 @@ fn job_view(job: &Value, detail: bool) -> Result<Value> {
             }
             "error" if error.contains("读取") || error.contains("查询") => "读取异常",
             "error" => "接码异常",
-            "waiting_sms" if !error.is_empty() => "读取异常，正在重试",
-            "waiting_sms" => "等待短信",
+            "waiting_sms" | "polling" if !error.is_empty() => "读取异常，正在重试",
+            "waiting_sms" | "polling" => "等待短信",
+            "waiting_balance" => "等待余额恢复",
+            "waiting_provider" => "等待平台恢复",
+            "waiting_connection" => "平台连接异常",
+            "waiting_quotes" => "平台报价异常",
+            "waiting_orders" => "等待订单名额",
+            "waiting_route" => "等待可用渠道",
             "requesting" => "请求中",
             "number_acquired" => "等待发送",
             "submitted" | "manual_submitted" => "已提交",
             "submitting" => "正在提交",
             "completed" => "已完成",
-            _ => "暂无接码记录",
+            "" | "idle" => "暂无接码记录",
+            _ => "接码状态未知",
         };
+        safe["automation"] = json!(job["smsAutomationActive"].as_bool());
+        safe["provider"] = json!(sms::provider(&job["smsProviderId"]));
+        safe["pendingCancellations"] = json!(job["smsPendingCancellations"].as_u64());
+        safe["failedCancellations"] = json!(job["smsFailedCancellations"].as_u64());
         safe["sms"] = json!(sms);
         safe["smsAt"] = json!(time(&job["smsUpdatedAt"]));
         safe["attempt"] = json!(job["attempt"].as_u64());
@@ -339,7 +360,8 @@ async fn read(request: RequestBuilder, limit: usize) -> Result<Value> {
 impl Query {
     fn service(&self) -> (&'static str, &'static str) {
         match self {
-            Self::Jobs { .. } | Self::Detail { .. } => ("http://127.0.0.1:4399", "x-console-token"),
+            Self::Jobs { .. } | Self::Detail { .. } | Self::SmsSettings {}
+            | Self::RestrictSms { .. } | Self::StopSms { .. } => ("http://127.0.0.1:4399", "x-console-token"),
             _ => ("http://127.0.0.1:4401", "x-assistant-token"),
         }
     }
@@ -366,6 +388,9 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
     };
     match query {
         Query::Pool {} => pool_view(&get("/api/pool").await?),
+        action @ (Query::SmsSettings {} | Query::RestrictSms { .. } | Query::StopSms { .. }) => {
+            sms::execute(action, &client, origin, token, &bootstrap).await
+        }
         Query::Jobs { page } => {
             let response = get(&format!("/api/jobs?page={}", page.max(1))).await?;
             let rows = response["jobs"].as_array().ok_or(INCOMPATIBLE)?;

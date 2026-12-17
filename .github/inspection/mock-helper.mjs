@@ -93,12 +93,29 @@ const status = () =>
     authMonitor: { enabled: false, running: false, records: [] },
   });
 export const results = () => ({ probes, scores, row, settings, enabled: monitor.state.enabled });
+const limits = { maxPriceCny: 0.45, maxAttempts: null, unrelated: 'CANARY' };
+let stopCount = 0;
 export const server = http.createServer(async (req, res) => {
   function reply(code, value) {
     res.writeHead(code, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(value));
   }
-  if (req.url === '/api/bootstrap') return reply(200, { token: 'mock' });
+  if (req.url === '/api/bootstrap') return reply(200, { token: 'mock',
+    features: { smsProviders: [{ id: 'custom', name: 'CANARY', fields: ['CANARY'] }] } });
+  if (req.headers['x-console-token'] === 'mock') {
+    if (req.url === '/api/sms-policy' && req.method === 'GET') return reply(200, limits);
+    if (req.method !== 'POST') return reply(405, {});
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    if (req.url === '/api/sms-policy' && raw === '{"maxAttempts":2}' && limits.maxAttempts === null) {
+      limits.maxAttempts = 2;
+      return reply(200, limits);
+    }
+    if (req.url === '/api/sms-automation' && raw === '{"enabled":false}' && ++stopCount === 1) {
+      return reply(200, { enabled: false, key: 'CANARY' });
+    }
+    return reply(400, {});
+  }
   if (req.headers['x-assistant-token'] !== 'mock') return reply(403, {});
   if (req.url === '/api/pool') return reply(200, status());
   if (req.url !== '/api/inspection' || req.method !== 'POST') return reply(404, {});

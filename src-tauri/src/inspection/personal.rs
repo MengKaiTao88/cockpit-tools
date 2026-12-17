@@ -86,6 +86,8 @@ mod tests {
         let id = Uuid::new_v4();
         let mutation = Query::Check { version: "v".into(), account: "sample".into(), confirmed: true, previous: None };
         assert_eq!(request_name(&mutation), Err("read_only"));
+        assert_eq!(request_name(&Query::SmsSettings {}), Err("read_only"));
+        assert_eq!(request_name(&Query::StopSms { confirmed: true }), Err("read_only"));
         assert!(request_name(&Query::Image { account: "../".into(), run_id: id }).is_err());
         let value = project(Query::Detail { id }, &json!({"job":{"id":id,
             "email":"d@example.invalid","smsStatus":"error","smsError":"短信超时 CANARY"}})).unwrap();

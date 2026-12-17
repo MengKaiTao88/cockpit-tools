@@ -162,6 +162,13 @@ try {
     Select-Button 'login tasks' '^(登录任务|Login tasks)$'
     Assert-Text 'masked list' @('d\*\*\*')
     if ((Read-VisibleText) -match '接码管理') { throw 'Detail exposed in list' }
+    if ($Reopen -eq 3) {
+        if (Find-NamedControl Button '^接码设置$') { throw 'Unexpected SMS controls' }
+    } elseif ($env:TEST_SMS_SETTINGS -eq '1') {
+        Select-Button 'SMS settings' '^接码设置$'
+        Assert-Text 'masked settings' @('自定义平台', '数量不限', '0\.45')
+        Select-Button 'close SMS settings' '^接码设置$'
+    }
     Select-Button 'details' '^任务详情$'
     Assert-Text 'SMS report' @('发送请求已受理', '等待短信超时', '送达情况未知')
     Select-Button 'close tasks' '^收起面板$'

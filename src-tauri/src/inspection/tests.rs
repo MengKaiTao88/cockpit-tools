@@ -50,12 +50,20 @@ async fn reads_only_the_mock_assistant_and_rejects_redirects() {
 fn no_secrets_or_unconfirmed_delivery() {
     let mut job = json!({"id":ID, "status":"phone_otp", "email":"demo@example.invalid",
         "smsStatus":"error", "smsError":"等待平台短信超时 CANARY_SECRET", "lastError":"CANARY_SECRET",
+        "smsProviderId":"custom","smsProviderName":"CANARY_SECRET","smsAutomationActive":true,
+        "smsPendingCancellations":1,"smsFailedCancellations":"CANARY_SECRET",
         "totpSetupSecret":"CANARY_SECRET", "currentPhone":"CANARY_SECRET",
         "createdAt":"2026-01-01T01:00:00Z","updatedAt":"2026-01-01T02:00:00Z",
         "lastOperationAt":"2026-01-01T01:30:00Z"});
     let list = job_view(&job, false).unwrap();
     assert!(list.get("sms").is_none());
+    assert!(list.get("automation").is_none());
+    assert!(list.get("provider").is_none());
     let detail = job_view(&job, true).unwrap();
+    assert_eq!(detail["provider"], "自定义平台");
+    assert_eq!(detail["automation"], true);
+    assert_eq!(detail["pendingCancellations"], 1);
+    assert!(detail["failedCancellations"].is_null());
     assert_eq!(detail["delivery"], "送达情况未知");
     assert_eq!(detail["sms"], "等待短信超时");
     assert_ne!(detail["updated"], detail["started"]);
@@ -67,6 +75,12 @@ fn no_secrets_or_unconfirmed_delivery() {
     job["smsStatus"] = json!("submitted");
     job["smsError"] = Value::Null;
     assert_eq!(job_view(&job, true).unwrap()["delivery"], "助手已读取");
+    job["smsStatus"] = json!("waiting_balance");
+    job["smsAutomationActive"] = Value::Null;
+    let waiting = job_view(&job, true).unwrap();
+    assert_eq!(waiting["sms"], "等待余额恢复");
+    assert!(waiting["automation"].is_null());
+    assert_eq!(waiting["delivery"], "送达情况未知");
 }
 
 fn fixture() -> Value {
@@ -173,6 +187,16 @@ async fn synthetic_helper_receives_one_confirmed_run_and_projects_its_png() {
         .unwrap();
     let port = line.trim().parse::<u16>().unwrap();
     let origin = format!("http://127.0.0.1:{port}");
+    let sms = execute(Query::SmsSettings {}, &origin).await.unwrap();
+    assert_eq!(sms, json!({"providers":["自定义平台"],"limits":{"cents":45,"attempts":null}}));
+    let restrict = json!({"kind":"restrictSms","confirmed":true,"original":sms["limits"],
+        "limits":{"cents":45,"attempts":2}});
+    let updated = execute(serde_json::from_value(restrict.clone()).unwrap(), &origin).await.unwrap();
+    assert_eq!(updated["limits"]["attempts"], 2);
+    assert!(!updated.to_string().contains("CANARY"));
+    assert_eq!(execute(serde_json::from_value(restrict).unwrap(), &origin).await, Err("changed"));
+    assert_eq!(execute(Query::StopSms { confirmed: false }, &origin).await, Err("invalid"));
+    assert_eq!(execute(Query::StopSms { confirmed: true }, &origin).await.unwrap(), json!({"stopped":true}));
     let pool = execute(Query::Pool {}, &origin).await.unwrap();
     let ext = &pool["quality"]["inspection"];
     let save = json!({"kind":"configure","version":ext["version"],"confirmed":true,"enabled":false,

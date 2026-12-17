@@ -36,12 +36,19 @@ export function JobDetails({ job }: { job: Job }) {
     <p>发起时间 {time(job.started)}　最后活动 {time(job.updated)}</p>
     {job.attempt != null && <p>第 {job.attempt} 次尝试</p>}
     <p>{job.status === 'completed' ? '登录已完成，导入与成员状态请在掉线巡检核对。'
+      : job.automation && ['phone', 'phone_otp'].includes(job.status) ? '助手正在处理短信验证，状态会自动刷新。'
       : ['password', 'email_otp', 'mfa_otp', 'totp_setup_otp', 'phone', 'phone_otp', 'reauth_required'].includes(job.status)
         ? '请在原登录流程中亲自完成验证。' : ['failed', 'canceled'].includes(job.status) ? '任务已停止，请核对后再操作。' : '等待任务更新。'}</p>
-    <h4>接码管理</h4>
+    <div className="inspection-line inspection-summary">
+      <strong>接码管理</strong>
+      <span>本任务自动接码 · {job.automation == null ? '状态未知' : job.automation ? '运行中' : '未运行'}</span>
+      {job.provider && <span>任务平台 · {job.provider}</span>}
+    </div>
     {job.accepted && <p>发送请求已受理</p>}
     {job.smsAt && <p>状态时间 {time(job.smsAt)}</p>}
     <p>{job.sms} · {job.delivery}</p>
+    {!!job.pendingCancellations && <p>正在取消 {job.pendingCancellations} 笔订单</p>}
+    {!!job.failedCancellations && <p role="alert">{job.failedCancellations} 笔订单取消失败，请核对平台账单。</p>}
     {job.issue && <p role="alert">{job.issue}</p>}
   </article>;
 }

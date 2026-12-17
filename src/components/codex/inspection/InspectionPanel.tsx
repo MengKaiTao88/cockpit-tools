@@ -5,6 +5,7 @@ import { watch, type Query, type Jobs, type Job, type Pool, type View } from './
 import { accountKey, openWorkbench, request } from './service';
 import { AuthRecords, JobDetails, JobList, QualityRecords, time } from './Records';
 import { SettingsForm } from './SettingsForm';
+import { SmsPanel } from './SmsPanel';
 import build from './build.json';
 import { InspectionUpdateStatus } from './InspectionUpdateStatus';
 
@@ -66,6 +67,7 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
   const [detail, setDetail] = useState<{ id: string; from: View }>();
   const [revision, refresh] = useState(0);
   const [settings, showSettings] = useState(false);
+  const [sms, showSms] = useState(false);
   const [onlySelected, filter] = useState(false);
   const [fallbackError, setFallbackError] = useState(false);
   const task = detail?.from === view ? detail.id : null;
@@ -89,20 +91,24 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
   const monitor = pool?.[mode];
   const match = (row: { id: string }) => !onlySelected || !selected.size || selected.has(index.get(row.id)?.id ?? '');
   const label = (id: string) => (index.get(id)?.label ?? '账号') + ' · ' + id.slice(0, 6);
-  const openTask = (id: string) => setDetail({ id, from: view });
+  const openTask = (id: string) => { showSms(false); setDetail({ id, from: view }); };
   const navigate = (next: View | null) => {
     setDetail(undefined);
     showSettings(false);
+    showSms(false);
     change(next);
   };
   return <section className="inspection-panel" id="codex-inspection" aria-label={inPool ? '自动巡检' : '登录任务'}>
     <header className="inspection-line">
-      {task ? <button type="button" onClick={() => setDetail(undefined)}>‹ 返回{view === 'auth' ? labelText('auth', '掉线巡检') : '登录任务'}</button>
+      {task ? <button type="button" onClick={() => navigate(view)}>‹ 返回{view === 'auth' ? labelText('auth', '掉线巡检') : '登录任务'}</button>
         : view === 'jobs' ? <strong>登录任务</strong> : <>
           <button type="button" aria-pressed={view === 'quality'} onClick={() => navigate('quality')}>{labelText('quality', '智力巡检')}</button>
           <button type="button" aria-pressed={view === 'auth'} onClick={() => navigate('auth')}>{labelText('auth', '掉线巡检')}</button>
         </>}
       <span className="inspection-spacer" />
+      {!inPool && data && !readOnly && <button type="button" aria-expanded={sms} onClick={() => showSms(!sms)}>
+        <Settings2 size={14} />接码设置
+      </button>}
       {inPool && view === 'quality' && pool && !readOnly &&
         <button type="button" aria-expanded={settings} onClick={() => showSettings(!settings)}><Settings2 size={14} />{labelText('settings', '设置')}</button>}
       {!readOnly && <button type="button" onClick={() => void openWorkbench().catch(() => setFallbackError(true))}>
@@ -115,6 +121,7 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
     {!snapshot && <p role="status">正在读取本机状态…</p>}
     {snapshot?.error && <div role="alert">{snapshot.error}
       <button type="button" onClick={() => refresh(n => n + 1)}>{labelText('reconnect', '重新连接')}</button></div>}
+    {!inPool && data && !readOnly && sms && <SmsPanel />}
     {data && 'jobs' in data && <JobList data={data} page={setPage} detail={openTask} />}
     {data && 'status' in data && <JobDetails job={data} />}
     {pool && monitor && <>

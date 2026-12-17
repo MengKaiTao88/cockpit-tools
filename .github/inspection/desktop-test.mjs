@@ -20,13 +20,16 @@ const job = {
   id: '12345678-0000-4000-8000-000000000001', email: 'demo@example.invalid',
   createdAt: Date.now(), updatedAt: Date.now(), status: 'failed',
   smsSendAccepted: true, smsStatus: 'error', smsError: '等待短信超时 CANARY', lastError: 'CANARY',
+  smsAutomationActive: false, smsProviderId: 'custom', smsProviderName: 'CANARY',
 };
 let details = 0;
 const jobs = http.createServer((req, res) => {
   const reply = data => res.end(JSON.stringify(data));
   res.setHeader('Content-Type', 'application/json');
-  if (req.url === '/api/bootstrap') return reply({ token: 'mock' });
+  if (req.url === '/api/bootstrap') return reply({ token: 'mock',
+    features: { smsProviders: [{ id: 'custom', name: 'CANARY' }] } });
   if (req.headers['x-console-token'] === 'mock' && req.method === 'GET') {
+    if (req.url === '/api/sms-policy') return reply({ maxPriceCny: 0.45, maxAttempts: null, secret: 'CANARY' });
     if (req.url === '/api/jobs?page=1') return reply({ jobs: [job], pagination: { page: 1, totalPages: 1 } });
     if (req.url === '/api/jobs/' + job.id) {
       details++;
@@ -55,7 +58,8 @@ async function launch(reopen) {
     const ui = spawn('pwsh', [
       '-NoProfile', '-NonInteractive', '-File', fileURLToPath(new URL('./desktop-ui.ps1', import.meta.url)),
       String(child.pid), String(Number(reopen)),
-    ], { stdio: 'inherit', windowsHide: true, timeout: 100000 });
+    ], { stdio: 'inherit', windowsHide: true, timeout: 100000,
+      env: { ...env, TEST_SMS_SETTINGS: process.argv[3] === '--personal' ? '1' : '0' } });
     const [code] = await once(ui, 'exit');
     assert.equal(code, 0, 'Installed UI verification failed');
   } finally {

@@ -16,6 +16,9 @@ const pool = { connected: true, quality: { ...monitor,
   records: [{ id: 'sample', phase: 'active', failStreak: 1, history: [round], lastCheckedAt: 2000 }] },
   auth: { ...monitor, records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }] } };
 let offline = false, malformed = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
+let smsReads = 0, smsOffline = false, readOnly = false;
+const smsWrites = [];
+const sms = { providers: ['示例平台'], limits: { cents: 45, attempts: null } };
 window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
   if (cmd === 'inspection_update_status' && args.check === false) return 'current';
   if (cmd === 'plugin:opener|open_url') { opened = args.url; return; }
@@ -28,8 +31,21 @@ window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
   if (offline) throw 'offline';
   reads++;
   if (malformed) return { ...pool, quality: { ...pool.quality, records: null } };
-  if (args.query.kind === 'jobs') return { jobs: [job], page: 1, pages: 1 };
-  if (args.query.kind === 'detail') return { ...job, sms: '等待短信超时', delivery: '送达情况未知' };
+  if (args.query.kind === 'jobs') return { jobs: [job], page: 1, pages: 1, readOnly };
+  if (args.query.kind === 'detail') return { ...job, sms: '等待短信超时', delivery: '送达情况未知',
+    provider: '模拟任务平台', automation: false, failedCancellations: 1, readOnly };
+  if (args.query.kind === 'smsSettings') {
+    smsReads++;
+    if (smsOffline) throw 'incompatible';
+    return sms;
+  }
+  if (args.query.kind === 'stopSms' || args.query.kind === 'restrictSms') {
+    smsWrites.push(args.query);
+    if (!args.query.confirmed) throw 'invalid';
+    if (args.query.kind === 'stopSms') return { stopped: true };
+    sms.limits = args.query.limits;
+    return sms;
+  }
   return pool;
 } };
 function Fixture() {
@@ -76,9 +92,47 @@ async function exercise() {
   await click('添加账号');
   await click('添加账号 / 登录任务');
   await click('登录任务');
-  check(!has('接码管理'), 'list privacy');
+  check(!has('接码管理') && !has('模拟任务平台') && !smsReads && !smsWrites.length, 'list privacy');
+  smsOffline = true;
+  await click('接码设置');
+  check(has('无法读取接码设置') && find('任务详情'), 'settings failure isolated');
+  smsOffline = false;
+  await click('重新读取');
+  check(has('示例平台') && find('保存限额').disabled && !smsWrites.length, 'no write on open');
+  const edit = async value => {
+    const input = document.querySelector('.inspection-sms input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait();
+  };
+  await edit('0.46');
+  check(find('保存限额').disabled, 'reject raised limit');
+  await edit('0.35');
+  await click('保存限额');
+  await click('取消');
+  check(!smsWrites.length, 'cancel limit');
+  await click('保存限额');
+  const confirm = find('确认执行');
+  confirm.click();
+  confirm.click();
+  await wait();
+  check(has('已保存限额') && smsWrites.length === 1 && smsWrites[0].limits.cents === 35, 'save limit once');
+  await click('停止全部自动接码');
+  check(has('尝试释放号码'), 'stop warning');
+  await click('取消');
+  check(smsWrites.length === 1, 'cancel stop');
+  await click('停止全部自动接码');
+  await click('确认执行');
+  check(has('助手已确认停止') && smsWrites.length === 2 && smsWrites[1].kind === 'stopSms', 'stop once');
   await click('任务详情');
-  check(has('等待短信超时'), 'timeout');
+  check(has('等待短信超时') && has('模拟任务平台') && has('未运行') && has('订单取消失败')
+    && !has('接码平台配置'), 'task detail');
+  readOnly = true;
+  await click('‹ 返回登录任务');
+  check(!find('接码设置') && has('本机后台只读'), 'read-only list');
+  await click('任务详情');
+  check(!find('接码设置') && smsReads === 2 && smsWrites.length === 2, 'read-only detail');
+  readOnly = false;
   await click('收起面板');
   offline = true;
   await click('自动巡检');
