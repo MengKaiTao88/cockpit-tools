@@ -1,0 +1,127 @@
+using namespace System.Windows.Automation
+param([int]$AppId, [int]$Reopen)
+$ErrorActionPreference = 'Stop'
+if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'CI only' }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$step = 'main window'
+$window = $null
+function Find-Controls([string]$Type) {
+    $condition = [PropertyCondition]::new([AutomationElement]::ControlTypeProperty, [ControlType]::$Type)
+    $window.FindAll([TreeScope]::Descendants, $condition)
+}
+function Wait-Control([string]$Name, [scriptblock]$Match) {
+    $script:step = $Name
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $target = & $Match
+        if ($target) { return $target }
+        Start-Sleep -Milliseconds 300
+    } while ($timer.Elapsed.TotalSeconds -lt 20)
+    throw 'Control timed out'
+}
+function Find-NamedControl([string]$Type, [string]$Pattern) {
+    $controls = @(Find-Controls $Type)
+    # The application sidebar and the inspection panel both have a Settings button.
+    if ($Pattern -eq '^(设置|Settings)$') { [array]::Reverse($controls) }
+    foreach ($item in $controls) {
+        if ($item.Current.Name.Trim() -match $Pattern) { return $item }
+    }
+}
+function Select-Button([string]$Name, [string]$Pattern) {
+    $control = Wait-Control $Name { Find-NamedControl Button $Pattern }
+    if (!$control.Current.IsEnabled) { throw 'Unexpected disabled button' }
+    $control.GetCurrentPattern([InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 400
+}
+function Set-Check([string]$Name, [string]$Pattern) {
+    $control = Wait-Control $Name { Find-NamedControl CheckBox $Pattern }
+    $toggle = $control.GetCurrentPattern([TogglePattern]::Pattern)
+    if ($toggle.Current.ToggleState -ne [ToggleState]::Off) { throw 'Unexpected initial state' }
+    $toggle.Toggle()
+    Start-Sleep -Milliseconds 300
+}
+function Read-VisibleText {
+    $texts = foreach ($item in (Find-Controls Text)) { $item.Current.Name }
+    $texts -join ' '
+}
+function Assert-Text([string]$Name, [string[]]$Patterns) {
+    Wait-Control $Name {
+        $text = Read-VisibleText
+        if ($text -match 'CANARY|@example\.invalid') { throw 'Unmasked fixture' }
+        foreach ($pattern in $Patterns) { if ($text -notmatch $pattern) { return $false } }
+        return $true
+    } | Out-Null
+}
+function Show-Evidence([int]$Count) {
+    Select-Button 'drawings' '^(绘图|Drawings)$'
+    Assert-Text 'first score' @('3/10', '缺少车轮', '主体 1/3')
+    if ($Count -eq 2) { Assert-Text 'retest score' @('8/10', '车架异常', '主体 3/3') }
+    Wait-Control 'PNG previews' {
+        $images = @(Find-Controls Image | Where-Object { $_.Current.Name -eq '自动巡检鹈鹕静态题图' })
+        $images.Count -eq $Count
+    } | Out-Null
+}
+try {
+    $app = Get-Process -Id $AppId
+    $handle = Wait-Control 'main window' {
+        $app.Refresh()
+        if ($app.MainWindowHandle -ne 0) { $app.MainWindowHandle }
+    }
+    $window = [AutomationElement]::FromHandle($handle)
+    Wait-Control 'WebView document' { Find-Controls Document | Select-Object -First 1 } | Out-Null
+    $entry = '^(自动巡检|Automatic checks)$'
+    Wait-Control 'navigation' {
+        (Find-NamedControl Button $entry) -or (Find-NamedControl Button '^Codex$')
+    } | Out-Null
+    if (!(Find-NamedControl Button $entry)) { Select-Button 'Codex sidebar' '^Codex$' }
+    Select-Button 'inspection entry' $entry
+    Assert-Text 'native pool snapshot' @('上次检查', '未签名测试版')
+    if (!$Reopen) {
+        Select-Button 'inspection settings' '^(设置|Settings)$'
+        $mode = Wait-Control 'checks selector' { Find-NamedControl ComboBox '^(检测内容|Checks)' }
+        $mode.GetCurrentPattern([ExpandCollapsePattern]::Pattern).Expand()
+        $both = Wait-Control 'combined mode' { Find-NamedControl ListItem '客观题 \+ 绘图|Questions and drawing' }
+        $both.GetCurrentPattern([SelectionItemPattern]::Pattern).Select()
+        Start-Sleep -Milliseconds 400
+        Set-Check 'synthetic recipient' 'mock\.invalid'
+        $save = Wait-Control 'save settings' { Find-NamedControl Button '^(保存设置|Save settings)$' }
+        if ($save.Current.IsEnabled) { throw 'Expected disabled save until consent' }
+        Set-Check 'consent' '我确认|I confirm'
+        Select-Button 'save' '^(保存设置|Save settings)$'
+        Select-Button 'first check' '^(立即检测|Check now)$'
+        Assert-Text 'confirm recipient' @('mock\.invalid')
+        Select-Button 'confirm' '^(确认执行|Confirm)$'
+        Assert-Text 'pending retest' @('视觉 3/10', '待复测', '连续异常 1')
+        Show-Evidence 1
+        Select-Button 'close' '^收起面板$'
+        Select-Button 'reload quality' $entry
+        Select-Button 'retest' '^(复测|Retest)$'
+        Select-Button 'confirm retest' '^(确认执行|Confirm)$'
+    }
+    Assert-Text 'retest result' @('视觉 8/10')
+    if ((Read-VisibleText) -match '连续异常 1|待复测') { throw 'Stale anomaly' }
+    Show-Evidence 2
+    Select-Button 'history' '^(记录|History)$'
+    Assert-Text 'linked rounds' @('←', '通过 2', '通过 3')
+    Select-Button 'authorization tab' '^(掉线巡检|Authorization)$'
+    Assert-Text 'authorization view' @('暂无匹配的巡检记录')
+    Select-Button 'close' '^收起面板$'
+    Select-Button 'plus entry' '/ (登录任务|Login tasks)$'
+    Select-Button 'login tasks' '^(登录任务|Login tasks)$'
+    Assert-Text 'masked list' @('d\*\*\*')
+    if ((Read-VisibleText) -match '接码管理') { throw 'Detail exposed in list' }
+    Select-Button 'details' '^任务详情$'
+    Assert-Text 'SMS report' @('发送请求已受理', '等待短信超时', '送达情况未知')
+    Select-Button 'close tasks' '^收起面板$'
+    Write-Output 'Installed UI passed via Windows accessibility controls'
+} catch {
+    Write-Output "Installed UI stopped at $step ($($_.Exception.GetType().Name), line $($_.InvocationInfo.ScriptLineNumber))"
+    if ($window) {
+        foreach ($kind in 'Document','Button','ComboBox','CheckBox','ListItem','Image','Text') {
+            $controls = @(Find-Controls $kind)
+            $known = @($controls | Where-Object { $_.Current.Name -match 'Codex|巡检|checks|settings|设置|Questions|客观题|评分|登录|Login' })
+            Write-Output "Control counts $kind $($controls.Count) relevant $($known.Count)"
+        }
+    }
+    exit 1
+}
