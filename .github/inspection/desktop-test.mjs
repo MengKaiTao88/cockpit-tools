@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import http from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -13,6 +13,8 @@ assert.equal(process.platform, 'win32');
 assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
 assert.equal(env.GITHUB_REPOSITORY, 'MengKaiTao88/cockpit-tools');
 const root = mkdtempSync(join(env.RUNNER_TEMP, 'inspection-desktop-'));
+mkdirSync(join(root, 'data'));
+mkdirSync(join(root, 'webview'));
 const job = {
   id: '12345678-0000-4000-8000-000000000001', email: 'demo@example.invalid',
   createdAt: Date.now(), updatedAt: Date.now(), status: 'failed',
@@ -42,7 +44,26 @@ async function connect(port, child) {
     assert.equal(child.exitCode, null, 'Installed app exited before loading the main window');
     await wait(500);
     const pages = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(1500) })
-      .then(res => res.json()).catch(() => null);
+      .then(res => res.json()).catch(e => {
+        if (!i) console.log('WebView connection', e.cause?.code || e.name);
+        return null;
+      });
+    if (i === 20 || i === 60) {
+      const report = execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
+        $app = Get-Process -Id ${child.pid}
+        $wv = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'")
+        $debug = @($wv | Where-Object { $_.CommandLine -match 'remote-debugging-port=${port}' })
+        $log = Get-ChildItem -Path './data' -Filter '*.log' -File -Recurse | Select-Object -First 1
+        $lines = if ($log) { Get-Content -LiteralPath $log.FullName -Tail 500 }
+        [PSCustomObject]@{ Window = $app.MainWindowHandle -ne 0; Responding = $app.Responding
+          Browser = $wv.Count; DebugFlags = $debug.Count; Threads = $app.Threads.Count
+          Installed = (Get-Process -Name cockpit-tools).Count
+          Profile = Test-Path './webview/EBWebView'
+          Setup = [bool]($lines -match 'Cockpit Tools 启动')
+          Errors = @($lines -match 'ERROR').Count } | ConvertTo-Json -Compress
+      `], { windowsHide: true, cwd: root, encoding: 'utf8' });
+      console.log('Isolated host status', report.trim());
+    }
     const summary = pages?.map(p => ({
       kind: ['webview', 'page', 'iframe', 'other'].includes(p.type) ? p.type : 'unknown',
       tauri: /^https?:\/\/tauri\.localhost\//.test(p.url),
@@ -76,7 +97,7 @@ async function launch(reopen) {
       COCKPIT_TOOLS_TEST_DATA_DIR: join(root, 'data'),
       COCKPIT_TOOLS_DATA_DIR: join(root, 'data'),
       WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview'),
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-address=127.0.0.1 --remote-debugging-port=' + port,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port,
     },
   });
   let socket;
