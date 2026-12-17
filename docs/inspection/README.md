@@ -4,7 +4,8 @@
 
 - [第二、三阶段规格](https://github.com/MengKaiTao88/cockpit-tools/issues/2) 与[扩展安装、后台职责和回退](helper.md)
 - [第一阶段开发规格与验收范围](https://github.com/MengKaiTao88/cockpit-tools/issues/1)
-- [2026-12-17 测试记录和审查结果](verification-2026-12-17.md)
+- [第二、三阶段测试附件与验收记录](verification-issue-2.md)
+- [第一阶段测试记录和审查结果](verification-2026-12-17.md)
 - [Windows x64 测试构建](windows-preview.md) 用于验证打包和安装。测试包不进入正式更新渠道。
 - [离线交互原型](prototype.html) 可下载后在浏览器中打开。所有示例均为虚构数据。
 - [官方基线](https://github.com/jlcodes99/cockpit-tools/releases/tag/v1.6.2)
