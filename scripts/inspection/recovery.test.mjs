@@ -38,6 +38,17 @@ function setup() {
   const calls = [];
   return { host, calls, job, record, api: recovery(host) };
 }
+test('manual status refresh preserves host options while excluding reserved members', async () => {
+  const { host, record } = setup();
+  const options = { force: true };
+  let received;
+  host.auth.tick = async (context, flags) => { received = { context, flags }; };
+  record.inspectionClaim = Date.now() + 60000;
+  recovery(host);
+  await host.auth.tick({ members: [{ sourceAccountId: 'mock' }, { sourceAccountId: 'other' }] }, options);
+  assert.deepEqual(received.context.members, [{ sourceAccountId: 'other' }]);
+  assert.equal(received.flags, options);
+});
 test('one confirmed import ticket clears exactly one failed transfer and never starts login', async () => {
   const { api, calls } = setup();
   const token = api.actions('mock').ticket;

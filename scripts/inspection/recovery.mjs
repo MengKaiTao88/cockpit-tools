@@ -16,8 +16,8 @@ export function recovery(host) {
   const claimed = (id) => (auth.state.records[id]?.inspectionClaim || 0) > Date.now();
   if (auth.tick) {
     const tick = auth.tick.bind(auth);
-    auth.tick = (context) =>
-      tick({ ...context, members: context.members.filter((m) => !claimed(m.sourceAccountId)) });
+    auth.tick = (context, ...options) =>
+      tick({ ...context, members: context.members.filter((m) => !claimed(m.sourceAccountId)) }, ...options);
   }
   function actions(id, verify = false, jobs = host.jobs?.() || []) {
     const record = auth.state.records[id];
