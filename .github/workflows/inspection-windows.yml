@@ -95,7 +95,9 @@ jobs:
       - name: Build CLI and unsigned NSIS preview
         run: node scripts/tauri.cjs build --ci --target "$env:WINDOWS_TARGET" --bundles nsis --config .github/inspection/preview.conf.json
       - name: Exercise the native adapter on an ephemeral mock port
-        run: cargo test --locked --release --target "$env:WINDOWS_TARGET" --package cockpit-tools --lib inspection::tests:: -- --test-threads=1
+        run: >-
+          cargo test --locked --release --target "$env:WINDOWS_TARGET"
+          --package cockpit-tools --lib inspection::tests:: -- --test-threads=1
       - name: Locate previous verified preview
         env:
           GH_TOKEN: ${{ github.token }}
