@@ -295,3 +295,48 @@ test('an interrupted probe is reconciled without replay and new members wait for
   again.members.push({ ...member, sourceAccountId: 'unapproved' });
   assert.ok(again.api.status().scopeChanged);
 });
+
+test('an extended recovery period discards old passes and requires new full observations', async () => {
+  const h = assistant();
+  const policy = { mode: 'objective', vision: false, isolate: true, restore: true };
+  await h.save(policy);
+  await h.tick();
+  h.advance(2);
+  await h.tick();
+  h.monitor.outcome = 'ok';
+  h.advance(5);
+  await h.tick();
+  assert.equal(h.row.passStreak, 1);
+  await h.save({ ...policy, recoveryMinutes: 20 });
+  h.advance(5);
+  await h.tick();
+  assert.equal(h.row.passStreak, 0);
+  assert.ok(!h.events.includes('restore'));
+  h.advance(15);
+  await h.tick();
+  assert.equal(h.row.passStreak, 1);
+  h.advance(20);
+  await h.tick();
+  assert.equal(h.events.filter((e) => e === 'restore').length, 1);
+});
+
+test('review rechecks actual membership and never replays an interrupted write', async () => {
+  const h = assistant();
+  await h.save();
+  await h.tick();
+  const saved = h.snapshot();
+  saved.records.synthetic.inspection.pending = 'isolate';
+  const next = assistant(saved);
+  next.monitor.pool.command = async () => next.members;
+  const request = {
+    type: 'reconcile',
+    confirmed: true,
+    version: next.api.status().version,
+    accountId: 'synthetic',
+    previous: next.row.lastRunId,
+  };
+  await next.api.command(request);
+  assert.equal(next.row.phase, 'active');
+  assert.deepEqual(next.events, []);
+  await assert.rejects(next.api.command(request));
+});

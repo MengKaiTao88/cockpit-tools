@@ -223,8 +223,24 @@ export function attach(host) {
       patch[key] = policy[key];
     patch.recoveryMaxMinutes = Math.max(settings().recoveryMaxMinutes || 0, policy.recoveryMinutes);
     const previous = config();
+    // Keep the original host policy available for comparison and rollback.
+    const legacy = previous?.legacy || {
+      actionEnabled: settings().actionEnabled,
+      scheduledMode: settings().scheduledMode,
+      errorPolicy: settings().errorPolicy,
+      recoveryMaxMinutes: settings().recoveryMaxMinutes,
+    };
+    const changedRecovery =
+      previous &&
+      ['recoveryMinutes', 'recoverThreshold', 'restore'].some((key) => previous.policy[key] !== policy[key]);
+    const changedEvidence =
+      previous &&
+      ['degradeThreshold', 'confirmMinutes', 'isolate', 'maxRetests'].some(
+        (key) => previous.policy[key] !== policy[key],
+      );
     monitor.state.inspection = {
       policy,
+      legacy,
       scope: targets(),
       revision: monitor.state.revision + 1,
       settingsHash: hash({ ...settings(), ...patch }),
@@ -238,12 +254,61 @@ export function attach(host) {
       throw error;
     }
     if (!compatible()) throw Error('changed');
+    for (const row of Object.values(monitor.state.records)) {
+      if (changedRecovery && row.owned && row.inspection?.owner) {
+        row.passStreak = 0;
+        row.nextDueAt = monitor.now() + policy.recoveryMinutes * 60000;
+        row.inspection.observeAfter = row.nextDueAt;
+      }
+      if (changedEvidence && !row.owned && row.inspection) {
+        row.failStreak = 0;
+        endRetry(row.inspection);
+      }
+    }
+    if (changedRecovery || changedEvidence) await monitor.save();
+  }
+  function endRetry(state) {
+    state.retry = null;
+    state.attempts = 0;
+  }
+  async function reconcile(row, previous) {
+    const state = row?.inspection;
+    if (
+      !state?.pending ||
+      state.status !== 'review' ||
+      !previous ||
+      row.lastRunId !== previous ||
+      executing.has(row.accountId) ||
+      monitor.activeChecks.has(row.accountId)
+    )
+      throw Error('changed');
+    const snapshot = await monitor.pool.command(['api-service', 'members']);
+    const members = Array.isArray(snapshot) ? snapshot : snapshot?.members;
+    if (!Array.isArray(members)) throw Error('unavailable');
+    const found = members.filter((m) => m.sourceAccountId === row.accountId);
+    if (found.length > 1 || (found.length && (found[0].accountId !== row.memberId || found[0].mode !== 'codex')))
+      throw Error('review');
+    const member = found[0];
+    row.phase = member ? (member.paused ? 'manual_pause' : 'active') : 'manual_removed';
+    row.owned = false;
+    row.reason = member && !member.paused ? 'stale_result' : row.phase;
+    state.owner = null;
+    state.pending = null;
+    state.status = 'observing';
+    row.passStreak = 0;
+    row.failStreak = 0;
+    endRetry(state);
+    row.nextDueAt = nextScheduledAt(settings(), monitor.now());
+    await monitor.save();
   }
   async function command(body) {
     if (writing || !body?.confirmed || body.confirmed !== true || body.version !== version())
       throw Error('changed');
     writing = true;
     try {
+      if (body.type === 'authorize') return await imports.claim(body.accountId);
+      if (body.type === 'reconcile' && monitor.pool.connected)
+        return await reconcile(monitor.state.records[body.accountId], body.previous);
       if (body.type === 'retryImport') return await imports.retry(body.accountId, body.ticket);
       if (body.type === 'configure') {
         await configure(body);
@@ -292,6 +357,10 @@ export function attach(host) {
       row.inspection?.pending
     )
       return;
+    if (row.owned && (row.inspection?.observeAfter || 0) > monitor.now()) {
+      row.nextDueAt = row.inspection.observeAfter;
+      return;
+    }
     executing.add(id);
     try {
       await monitor.adapter.prepare?.(id);
@@ -427,8 +496,7 @@ export function attach(host) {
     const retry = () => {
       if ((state.attempts || 0) >= policy.maxRetests) {
         state.status = 'review';
-        state.retry = null;
-        state.attempts = 0;
+        endRetry(state);
         return;
       }
       state.attempts = (state.attempts || 0) + 1;
@@ -460,19 +528,19 @@ export function attach(host) {
         return;
       }
       state.status = 'suggested';
-      state.retry = null;
-      state.attempts = 0;
+      endRetry(state);
       if (!policy.isolate || !fresh.canRemove || !monitor.state.enabled || manual || !compatible()) return;
       await act('isolate', row, state, fresh, signal);
       if (row.phase === 'isolated' && !state.pending) {
-        state.owner = entry.runId;
+        state.owner = hash([row.accountId, row.memberId, entry.runId, state.basis, row.policy]);
+        state.isolatedBy = entry.runId;
+        state.observeAfter = monitor.now() + policy.recoveryMinutes * 60000;
         state.status = 'isolated';
         row.nextDueAt = monitor.now() + policy.recoveryMinutes * 60000;
       }
     } else {
       row.failStreak = 0;
-      state.retry = null;
-      state.attempts = 0;
+      endRetry(state);
       state.status = 'observing';
       if (!row.owned) return;
       row.passStreak++;
@@ -481,7 +549,8 @@ export function attach(host) {
       if (
         row.passStreak < policy.recoverThreshold ||
         !policy.restore ||
-        !state.owner ||
+        !state.isolatedBy ||
+        state.owner !== hash([row.accountId, row.memberId, state.isolatedBy, state.basis, row.policy]) ||
         policy.mode === 'drawing' ||
         row.policy !== fresh.policy ||
         !monitor.state.enabled ||
@@ -565,6 +634,12 @@ export function attach(host) {
       const row = monitor.state.records[record.accountId] || record;
       record.lastRunId = row.lastRunId || null;
       record.inspectionStatus = row.inspection?.status;
+      record.canReconcile =
+        !!row.inspection?.pending &&
+        row.inspection.status === 'review' &&
+        monitor.pool.connected &&
+        !executing.has(row.accountId) &&
+        !monitor.activeChecks.has(row.accountId);
       record.canCheck =
         valid &&
         allowed.has(row.accountId) &&
@@ -573,6 +648,7 @@ export function attach(host) {
         !row.owned &&
         !row.inspection?.pending &&
         monitor.pool.connected;
+      if (row.inspection?.pending && record.canReconcile) record.nextDueAt = null;
       record.scheduled &&=
         !config() ||
         (valid &&
@@ -580,6 +656,12 @@ export function attach(host) {
           config().scope.includes(row.accountId) &&
           monitored(row) &&
           !row.inspection?.pending);
+    }
+    if (config()) {
+      const upcoming = pool.qualityMonitor.records
+        .filter((r) => r.scheduled && r.nextDueAt)
+        .map((r) => r.nextDueAt);
+      pool.qualityMonitor.nextCheckAt = upcoming.length ? Math.min(...upcoming) : null;
     }
     for (const record of pool.authMonitor.records) {
       const { ticket, linked, canAuthorize } = imports.actions(record.accountId);

@@ -91,3 +91,45 @@ test('configured vision uses the chosen protocol and never forwards account meta
   assert.equal(visionProvider({ ...config, url: 'https://user:pass@example.invalid/v1/responses' }), null);
   assert.equal(visionProvider({ ...config, url: 'https://example.invalid/v1/responses?token=secret' }), null);
 });
+
+test('annotated synthetic image pairs preserve relative dimensions and matching evidence (mock scoring only)', async () => {
+  const subject = '<ellipse cx="44" cy="17" rx="15" ry="9" fill="orange"/><path d="M50 15L89 16L52 21Z"/>';
+  const pose = '<path d="M41 21L48 29L53 38M51 22L64 24" stroke="black" fill="none"/>';
+  const wheel = '<circle cx="78" cy="42" r="13" fill="none" stroke="black"/>';
+  const base =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><circle cx="25" cy="42" r="13" fill="none" stroke="black"/><path d="M25 42L40 25L52 42L68 25L78 42" stroke="blue" fill="none"/>' +
+    subject +
+    pose +
+    wheel +
+    '</svg>';
+  const images = new Set();
+  for (const [omitted, dimension, reason] of [
+    [subject, 'subject', 'subject_unclear'],
+    [pose, 'posture', 'posture_wrong'],
+    [wheel, 'bicycle', 'wheel_missing'],
+  ]) {
+    const pair = [];
+    for (const full of [true, false]) {
+      const result = await assess(full ? base : base.replace(omitted, ''), {
+        runId,
+        score: async ({ round, image }) => {
+          images.add(image);
+          const response = {
+            round,
+            subject: 3,
+            bicycle: 3,
+            posture: 2,
+            integrity: 2,
+            findings: full ? ['complete'] : [reason],
+          };
+          if (!full) response[dimension] = 0;
+          return response;
+        },
+      });
+      pair.push(result.score);
+      if (!full) assert.deepEqual(result.findings, [reason]);
+    }
+    assert.ok(pair[0] > pair[1]);
+  }
+  assert.equal(images.size, 4);
+});

@@ -38,6 +38,17 @@ pub enum Query {
         previous: Option<Uuid>,
         confirmed: bool,
     },
+    Reconcile {
+        version: String,
+        account: String,
+        previous: Uuid,
+        confirmed: bool,
+    },
+    Authorize {
+        version: String,
+        account: String,
+        confirmed: bool,
+    },
     RetryImport {
         version: String,
         account: String,
@@ -204,7 +215,7 @@ fn quality_record(row: &Value) -> Result<Value> {
     let history = row["history"].as_array().ok_or(INCOMPATIBLE)?;
     Ok(
         json!({"id":account_key(row)?, "phase":code(&row["phase"],"active isolated confirming restore_pending remove_pending manual_pause manual_removed deleted review"),
-        "lastRunId":projection::uuid(&row["lastRunId"]), "canCheck":row["canCheck"]==true,
+        "lastRunId":projection::uuid(&row["lastRunId"]), "canCheck":row["canCheck"]==true,"canReconcile":row["canReconcile"]==true,
         "inspectionStatus":code(&row["inspectionStatus"],"retest suggested isolated recovered review observing ungraded"),
         "passStreak":row["passStreak"].as_u64(),"reason":code(&row["reason"],REASONS), "failStreak":row["failStreak"].as_u64().unwrap_or_default(),
         "lastCheckedAt":time(&row["lastCheckedAt"]), "nextDueAt":time(&row["nextDueAt"]),
@@ -245,6 +256,7 @@ fn pool_view(pool: &Value) -> Result<Value> {
         "concurrency":s["concurrency"].as_u64().ok_or(INCOMPATIBLE)?,
         "bankMode":code(&s["bankMode"],BANK), "scheduleType":code(&s["scheduleType"],"interval daily cron"),
         "actionEnabled":s["actionEnabled"].as_bool().ok_or(INCOMPATIBLE)?,
+        "recoveryMaxMinutes":s["recoveryMaxMinutes"].as_u64(),
         "customCount":s["questions"].as_array().ok_or(INCOMPATIBLE)?.iter().filter(|row|row["enabled"]==true).count(),
         "errorPolicy":code(&s["errorPolicy"],"record fail"), "degradeThreshold":s["degradeThreshold"].as_u64().ok_or(INCOMPATIBLE)?,
         "hasHistory":time(&q["lastCheckAt"]).is_some() || q["records"].as_array().is_some_and(|rows| rows.iter().any(|row|
@@ -392,7 +404,11 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                 .await?,
             )
         }
-        action @ (Query::Check { .. } | Query::Configure { .. } | Query::RetryImport { .. }) => {
+        action @ (Query::Check { .. }
+        | Query::Configure { .. }
+        | Query::RetryImport { .. }
+        | Query::Reconcile { .. }
+        | Query::Authorize { .. }) => {
             static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             let _guard = WRITE.try_lock().map_err(|_| "changed")?;
             let pool = get("/api/pool").await?;
@@ -423,6 +439,31 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                         return Err("changed");
                     }
                     json!({"type":"check","version":version,"confirmed":true,"accountId":row["accountId"],"previous":previous})
+                }
+                Query::Authorize {
+                    version,
+                    account,
+                    confirmed: true,
+                } if ext["version"] == version => {
+                    let row = projection::account(&pool, "authMonitor", &account)?;
+                    if row["canAuthorize"] != true || !row["jobId"].is_null() {
+                        return Err("changed");
+                    }
+                    json!({"type":"authorize","version":version,"confirmed":true,"accountId":row["accountId"]})
+                }
+                Query::Reconcile {
+                    version,
+                    account,
+                    previous,
+                    confirmed: true,
+                } if ext["version"] == version => {
+                    let row = projection::account(&pool, "qualityMonitor", &account)?;
+                    if row["canReconcile"] != true
+                        || projection::uuid(&row["lastRunId"]) != Some(previous)
+                    {
+                        return Err("changed");
+                    }
+                    json!({"type":"reconcile","version":version,"confirmed":true,"accountId":row["accountId"],"previous":previous})
                 }
                 Query::RetryImport {
                     version,

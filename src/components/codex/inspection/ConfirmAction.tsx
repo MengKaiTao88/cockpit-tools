@@ -3,7 +3,7 @@ import { request } from './service';
 import type { Pool, Query } from './inspection';
 
 export function ConfirmAction({ label, message, query, refresh }: {
-  label: string; message: string; query: Extract<Query, { kind: 'check' | 'retryImport' }>; refresh: () => void;
+  label: string; message: string; query: Extract<Query, { kind: 'check' | 'retryImport' | 'authorize' | 'reconcile' }>; refresh: () => void;
 }) {
   const [open, show] = useState(false);
   const [error, warn] = useState(false);

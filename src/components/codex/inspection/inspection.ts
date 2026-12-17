@@ -13,15 +13,15 @@ export type Visual = {
   source: string | null; hasImage: boolean; rubric: string;
 };
 export type Round = {
-  runId?: string; parent?: string; trigger?: string; basis?: string; bank?: string;
-  visual?: Visual; mode?: string; action?: string; startedAt?: number; plannedAt?: number;
+  runId?: string; parent?: string; trigger?: 'manual' | 'scheduled' | 'retest' | 'unknown'; basis?: string; bank?: string;
+  visual?: Visual; mode?: string; action?: 'isolate' | 'restore' | 'isolate_pending' | 'restore_pending' | 'unknown'; startedAt?: number; plannedAt?: number;
   result: string; reason: string; at: number; plannedCount: number | null;
   completedCount: number | null; passedCount: number | null; model: string; effort: string;
 };
 export type Settings = {
   model: string; effort: string; intervalMinutes: number; concurrency: number;
   bankMode: string; scheduleType: string; actionEnabled: boolean; customCount: number;
-  errorPolicy: string; degradeThreshold: number; hasHistory: boolean;
+  recoveryMaxMinutes?: number; errorPolicy: string; degradeThreshold: number; hasHistory: boolean;
 };
 type Monitor = {
   enabled: boolean; running: boolean; lastCheckAt: number | null; nextCheckAt: number | null;
@@ -32,7 +32,7 @@ export type Pool = {
   quality: Monitor & {
     settings: Settings; inspection?: Extension;
     records: {
-      inspectionStatus?: string; lastRunId?: string; canCheck?: boolean; passStreak?: number;
+      inspectionStatus?: 'review' | 'retest' | 'observing' | 'recovered' | 'suggested' | 'isolated' | 'ungraded' | 'unknown'; canReconcile?: boolean; lastRunId?: string; canCheck?: boolean; passStreak?: number;
       id: string; phase: string; reason: string; failStreak: number; lastCheckedAt: number | null;
       nextDueAt: number | null; checking: boolean; queued: boolean; scheduled: boolean; history: Round[];
     }[];
@@ -40,7 +40,7 @@ export type Pool = {
   auth: Monitor & {
     maxAttempts?: number;
     records: { attempts?: number; nextRetryAt?: number; recoveredAt?: number; ticket?: string;
-      jobStatus?: string; canAuthorize?: boolean; id: string; stage: string; reason: string; jobId: string | null; observedAt: number | null }[];
+      jobStatus?: 'completed' | 'failed' | 'canceled' | 'unknown'; canAuthorize?: boolean; id: string; stage: string; reason: string; jobId: string | null; observedAt: number | null }[];
   };
 };
 export type Job = {
@@ -50,6 +50,8 @@ export type Job = {
 export type Jobs = { page: number; pages: number; jobs: Job[] };
 export type Query = { kind: 'pool' } | { kind: 'jobs'; page: number } | { kind: 'detail'; id: string }
   | { kind: 'check'; account: string; previous: string | null; version: string; confirmed: boolean }
+  | { kind: 'authorize'; account: string; version: string; confirmed: boolean }
+  | { kind: 'reconcile'; account: string; previous: string; version: string; confirmed: boolean }
   | { kind: 'retryImport'; account: string; ticket: string; version: string; confirmed: boolean }
   | { kind: 'image'; account: string; runId: string }
   | { kind: 'configure'; policy: Policy; version: string; enabled: boolean; confirmed: boolean;

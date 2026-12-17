@@ -16,7 +16,7 @@ const setup = `
   await backup(stateRoot);
   const inspection = attach({
     stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
-    jobs:()=>jobs, ready:()=>sourceReady && !stopping,
+    jobs:()=>jobs, currentJobs:()=>source.jobs(), ready:()=>sourceReady && !stopping,
     benchmarkVersion:BENCHMARK_VERSION, makeChallenge, gradeChallenge, nextScheduledAt, gradeCustom,
     provider:visionProvider({url:process.env.INSPECTION_VISION_URL,
       model:process.env.INSPECTION_VISION_MODEL, key:process.env.INSPECTION_VISION_KEY})

@@ -13,15 +13,29 @@ const authReasons = new Set(
 export function recovery(host) {
   const { monitor, auth, bridge } = host;
   const pool = monitor.pool;
-  function actions(id, verify = false) {
+  const claimed = (id) => (auth.state.records[id]?.inspectionClaim || 0) > Date.now();
+  if (auth.tick) {
+    const tick = auth.tick.bind(auth);
+    auth.tick = (context) =>
+      tick({ ...context, members: context.members.filter((m) => !claimed(m.sourceAccountId)) });
+  }
+  function actions(id, verify = false, jobs = host.jobs?.() || []) {
     const record = auth.state.records[id];
     if (!record || !authReasons.has(record.reason) || !host.ready?.()) return denied;
     const account = auth.accounts.find((a) => a.id === id);
     const email = account?.email?.toLowerCase();
     if (!email || auth.accounts.filter((a) => a.email?.toLowerCase() === email).length !== 1) return denied;
-    const matches = host.jobs().filter((j) => j.email?.toLowerCase() === email);
-    const job = matches[0];
-    if (matches.length > 1 || (record.jobId && record.jobId !== job?.id)) return denied;
+    const matches = jobs.filter((j) => j.email?.toLowerCase() === email);
+    const recent = matches.filter(
+      (j) =>
+        !['completed', 'failed', 'canceled'].includes(j.status) ||
+        !(Date.parse(j.completedAt || j.updatedAt) <= record.timestamp),
+    );
+    const linked = matches.filter((j) => record.jobId && j.id === record.jobId);
+    if (record.jobId && linked.length !== 1) return denied;
+    const job = linked[0] || (recent.length === 1 ? recent[0] : null);
+    if (!job && recent.length) return denied;
+    if (claimed(id)) return denied;
     const view = { ...denied, linked: job?.id || null };
     const members = pool.members.filter((m) => m.sourceAccountId === id);
     if (
@@ -39,6 +53,8 @@ export function recovery(host) {
     if (!job && record.phase === 'unmanaged') return { ...view, canAuthorize: true };
     if (
       !job ||
+      recent.length !== 1 ||
+      recent[0] !== job ||
       record.phase !== 'syncing' ||
       job.status !== 'completed' ||
       record.jobId !== job.id ||
@@ -71,5 +87,13 @@ export function recovery(host) {
       throw Error('review');
     }
   }
-  return { actions, retry };
+  async function claim(id) {
+    if (!actions(id).canAuthorize) throw Error('changed');
+    const latest = await host.currentJobs();
+    if (!actions(id, false, latest).canAuthorize) throw Error('changed');
+    const record = auth.state.records[id];
+    record.inspectionClaim = Date.now() + 5 * 60 * 1000;
+    await auth.save?.();
+  }
+  return { actions, retry, claim };
 }

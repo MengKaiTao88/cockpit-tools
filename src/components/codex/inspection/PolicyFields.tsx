@@ -49,6 +49,7 @@ export function PolicyFields({ ext, policy, change, settings, bank }: {
     <div>{!ext.initialized && settings.actionEnabled && '旧助手允许自动处置，保存将改用下方确认的策略。'}
       {settings.errorPolicy === 'fail' && '旧策略把请求失败计为异常，保存后改为仅记录。'}
       {policy.isolate || policy.restore ? '将按确认的策略改变账号池成员。' : '仅监测，不改变账号池成员。'}
+      保存会将助手改为有限并发、请求失败仅记录，恢复间隔上限为 {Math.max(settings.recoveryMaxMinutes || 0, policy.recoveryMinutes)} 分钟。
       仅视觉异常不隔离。更换模型、题库或量表后重新累计。</div>
   </>;
 }

@@ -70,8 +70,10 @@ export function AuthRecords({ rows, detail, label, pool, refresh, authorize }: {
     <span>上次异常 {time(row.observedAt)} · {reasons[row.reason] ?? '原因待确认'}</span>
     <div className="inspection-line">
       {row.jobId && <button type="button" onClick={() => detail(row.jobId!)}>查看任务</button>}
-      {row.canAuthorize && !row.jobId && pool.connected &&
-        <button type="button" onClick={() => authorize(row.id)}>本人重新授权</button>}
+      {row.canAuthorize && !row.jobId && pool.connected && pool.quality.inspection &&
+        <ConfirmAction label="本人重新授权" message="重新核对登录任务后打开原生授权，五分钟内不重复发起。"
+          query={{ kind: 'authorize', version: pool.quality.inspection.version, confirmed: true, account: row.id }}
+          refresh={() => { authorize(row.id); refresh(); }} />}
       {row.ticket && pool.quality.inspection && <ConfirmAction key={row.ticket} label="仅重试导入"
         message="只核对并重新交接本任务，不重新登录。" refresh={refresh}
         query={{ kind: 'retryImport', version: pool.quality.inspection.version, confirmed: true, account: row.id, ticket: row.ticket }} />}
@@ -113,6 +115,10 @@ export function QualityRecords({ rows, label, quality, refresh }: {
           {!!row.passStreak && ' · 连续通过 ' + row.passStreak}</span>
         <span>上次 {time(row.lastCheckedAt)}{row.scheduled && ' · 计划 ' + time(row.nextDueAt)}</span>
         <div className="inspection-line">
+          {ext && row.canReconcile && row.lastRunId &&
+            <ConfirmAction label="核对中断操作" message="按当前账号池状态结束待确认操作。缺席成员将保持移出，不自动恢复。"
+              refresh={refresh} query={{ kind: 'reconcile', version: ext.version, confirmed: true,
+                account: row.id, previous: row.lastRunId }} />}
           {ext && row.canCheck && !row.checking && !row.queued &&
             <ConfirmAction key={ext.version + row.lastRunId} label={latest ? '复测' : '立即检测'} refresh={refresh}
               message={label(row.id) + ' · ' + s.model + ' / ' + s.effort + ' · ' +

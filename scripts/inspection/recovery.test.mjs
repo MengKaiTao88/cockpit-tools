@@ -67,3 +67,17 @@ test('changed, paused, ambiguous, stale, protected or offline imports stop befor
     assert.equal(s.calls.length, 0);
   }
 });
+
+test('historical jobs do not hide native authorization, and a fresh claim prevents two dialogs', async () => {
+  const s = setup();
+  s.record.phase = 'unmanaged';
+  s.record.jobId = null;
+  s.job.completedAt = new Date(500).toISOString();
+  s.host.currentJobs = async () => s.host.jobs();
+  assert.equal(s.api.actions('mock').canAuthorize, true);
+  await s.api.claim('mock');
+  await assert.rejects(s.api.claim('mock'));
+  s.record.inspectionClaim = 0;
+  s.host.currentJobs = async () => [{ ...s.job, status: 'working' }];
+  await assert.rejects(s.api.claim('mock'));
+});
