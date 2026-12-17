@@ -1,0 +1,87 @@
+name: Inspection stable release check
+run-name: Check upstream stable for the Codex inspection preview
+on:
+  schedule:
+    - cron: '23 2,14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: inspection-stable-watch
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.repository == 'MengKaiTao88/cockpit-tools' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      feature: ${{ steps.source.outputs.feature }}
+      tag: ${{ steps.source.outputs.tag }}
+      upstream: ${{ steps.source.outputs.upstream }}
+      key: ${{ steps.source.outputs.key }}
+      cached: ${{ steps.cached.outputs.cache-hit }}
+    steps:
+      - name: Compare latest stable release with the pinned base
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const { execFileSync } = require('node:child_process');
+          const api = path => JSON.parse(execFileSync('gh', ['api', 'repos/' + path], { encoding: 'utf8' }));
+          const repo = 'MengKaiTao88/cockpit-tools';
+          const official = 'jlcodes99/cockpit-tools';
+          const release = api(official + '/releases/latest');
+          const feature = api(repo + '/commits/feature%2Fcodex-auto-inspection').sha;
+          assert.match(feature, /^[a-f0-9]{40}$/);
+          const blob = api(repo + '/contents/src/components/codex/inspection/build.json?ref=' + feature);
+          const base = JSON.parse(Buffer.from(blob.content, 'base64'));
+          const version = /^v(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/;
+          const tag = release.tag_name;
+          if (release.draft !== false || release.prerelease !== false || !version.test(tag)) process.exit(0);
+          const current = version.exec(base.baseline).slice(1).map(Number);
+          const next = version.exec(tag).slice(1).map(Number);
+          const index = current.findIndex((v, i) => v !== next[i]);
+          const upstream = api(official + '/commits/' + tag).sha;
+          assert.match(upstream, /^[a-f0-9]{40}$/);
+          if (index < 0) assert.equal(upstream, base.upstream, 'The official tag moved');
+          if (index < 0 || next[index] < current[index]) {
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'No newer stable release. Baseline ' + base.baseline + '.\n');
+            process.exit(0);
+          }
+          const key = 'inspection-success-v1-' + feature + '-' + upstream;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'feature=' + feature + '\ntag=' + tag + '\nupstream=' + upstream + '\nkey=' + key + '\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Preview candidate ' + tag + ' @ ' + upstream + '\n');
+          NODE
+      - id: cached
+        if: steps.source.outputs.key != ''
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .inspection-success
+          key: ${{ steps.source.outputs.key }}
+          lookup-only: true
+
+  candidate:
+    needs: discover
+    if: needs.discover.outputs.tag != '' && needs.discover.outputs.cached != 'true'
+    uses: MengKaiTao88/cockpit-tools/.github/workflows/inspection-windows.yml@feature/codex-auto-inspection
+    with:
+      feature: ${{ needs.discover.outputs.feature }}
+      tag: ${{ needs.discover.outputs.tag }}
+      upstream: ${{ needs.discover.outputs.upstream }}
+
+  remember:
+    needs: [discover, candidate]
+    runs-on: ubuntu-latest
+    steps:
+      - run: touch .inspection-success
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: .inspection-success
+          key: ${{ needs.discover.outputs.key }}
