@@ -52,13 +52,20 @@ function Set-Check([string]$Name, [string]$Pattern) {
 }
 function Read-VisibleText {
     $texts = foreach ($item in (Find-Controls Text)) { $item.Current.Name }
-    $texts -join ' '
+    # WebView2 exposes adjacent React text nodes separately, including punctuation.
+    ($texts -join '') -replace '\s+',''
 }
 function Assert-Text([string]$Name, [string[]]$Patterns) {
     Wait-Control $Name {
         $text = Read-VisibleText
         if ($text -match 'CANARY|@example\.invalid') { throw 'Unmasked fixture' }
-        foreach ($pattern in $Patterns) { if ($text -notmatch $pattern) { return $false } }
+        foreach ($pattern in $Patterns) {
+            if ($text -notmatch ($pattern -replace '\s+','')) {
+                $script:missing = $pattern
+                return $false
+            }
+        }
+        $script:missing = $null
         return $true
     } | Out-Null
 }
@@ -127,6 +134,7 @@ try {
     Write-Output 'Installed UI passed via Windows accessibility controls'
 } catch {
     Write-Output "Installed UI stopped at $step ($($_.Exception.GetBaseException().GetType().Name), line $($_.InvocationInfo.ScriptLineNumber))"
+    if ($script:missing) { Write-Output "Expected synthetic label $script:missing" }
     if ($window) {
         foreach ($kind in 'Document','Button','ComboBox','CheckBox','ListItem','Image','Text') {
             $controls = @(Find-Controls $kind)
