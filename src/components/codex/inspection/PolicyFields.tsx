@@ -1,11 +1,12 @@
+import { labelText } from './labels';
 import type { Extension, Policy, Settings } from './inspection';
 
 export function estimate(policy: Policy, bank: string, custom: number, count: number) {
   const questions = (bank === 'custom' ? 0 : 3) + (bank === 'builtin' ? 0 : custom);
   const probes = (policy.mode === 'drawing' ? 0 : questions) + (policy.mode === 'objective' ? 0 : 1);
-  return count + ' 个账号 · 每轮最多 ' + count * probes + ' 次检测、' +
-    (policy.vision ? count : 0) + ' 次视觉评分。每个异常账号最多追加 ' + policy.maxRetests +
-    ' 轮复测。实际费用取决于模型和用量。';
+  return labelText('cost', '{{targets}} 个账号 · 每轮最多 {{probes}} 次检测、{{scores}} 次视觉评分。每个异常账号最多追加 {{retests}} 轮复测。实际费用取决于模型和用量。', {
+    targets: count, probes: count * probes, scores: policy.vision ? count : 0, retests: policy.maxRetests,
+  });
 }
 
 const limits = [
@@ -23,28 +24,28 @@ export function PolicyFields({ ext, policy, change, settings, bank }: {
   const update = (patch: Partial<Policy>) => change({ ...policy, ...patch });
   return <>
     <fieldset>
-      <label>检测内容<select value={policy.mode} onChange={e => update({
+      <label>{labelText('mode', '检测内容')}<select value={policy.mode} onChange={e => update({
         mode: e.target.value as Policy['mode'], vision: false, isolate: false, restore: false,
       })}>
-        <option value="objective">客观题</option><option value="drawing">鹈鹕绘图</option>
-        <option value="both">客观题 + 绘图</option>
+        <option value="objective">{labelText('objective', '客观题')}</option><option value="drawing">{labelText('pelican', '鹈鹕绘图')}</option>
+        <option value="both">{labelText('both', '客观题 + 绘图')}</option>
       </select></label>
-      {limits.map(([key, label, min, max]) => <label key={key}>{label}
+      {limits.map(([key, label, min, max]) => <label key={key}>{labelText(key, label)}
         <input type="number" required min={min} max={max} value={policy[key] || ''}
           onChange={e => update({ [key]: Number(e.target.value) })} />
       </label>)}
     </fieldset>
     {drawing && <label><input type="checkbox" disabled={!ext.provider} checked={policy.vision}
       onChange={e => update({ vision: e.target.checked, isolate: false, restore: false })} />
-      {ext.provider ? ' 发送本轮合成题图、轮次标识及评分要求到 ' + ext.provider + '，可能产生费用'
-        : ' 未配置视觉模型，仅生成静态图。请在助手配置评分服务。'}</label>}
+      {ext.provider ? labelText('send', '发送本轮合成题图、轮次标识及评分要求到 {{recipient}}，可能产生费用', { recipient: ext.provider })
+        : labelText('unconfigured', '未配置视觉模型，仅生成静态图。请在助手配置评分服务。')}</label>}
     <div className="inspection-line">
       <label><input type="checkbox" checked={policy.isolate} disabled={!canAct}
-        onChange={e => update({ isolate: e.target.checked })} /> 自动隔离</label>
+        onChange={e => update({ isolate: e.target.checked })} /> {labelText('isolate', '自动隔离')}</label>
       <label><input type="checkbox" checked={policy.restore} disabled={!canAct}
-        onChange={e => update({ restore: e.target.checked })} /> 自动恢复本策略隔离的账号</label>
+        onChange={e => update({ restore: e.target.checked })} /> {labelText('restore', '自动恢复本策略隔离的账号')}</label>
     </div>
-    <div>计划范围沿用助手分组，跳过暂停、保护和授权异常的账号。「仅看已选」只筛选显示。
+    <div>{labelText('scope', '计划范围沿用助手分组，跳过暂停、保护和授权异常的账号。「仅看已选」只筛选显示。')}
       {estimate(policy, bank, settings.customCount, ext.targets)}</div>
     <div>{!ext.initialized && settings.actionEnabled && '旧助手允许自动处置，保存将改用下方确认的策略。'}
       {settings.errorPolicy === 'fail' && '旧策略把请求失败计为异常，保存后改为仅记录。'}

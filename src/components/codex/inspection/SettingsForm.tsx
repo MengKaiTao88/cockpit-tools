@@ -1,3 +1,4 @@
+import { labelText } from './labels';
 import { useState } from 'react';
 import { request } from './service';
 import { PolicyFields } from './PolicyFields';
@@ -63,11 +64,11 @@ export function SettingsForm({ quality, done }: { quality: Pool['quality']; done
         {preserve && s.errorPolicy === 'fail' && ' 原有策略将请求异常计为未通过。'}
         更改模型或题库会重置后台统计基线。</div>}
       <label><input type="checkbox" checked={confirmed} disabled={saving}
-        onChange={e => setConfirmed(e.target.checked)} /> 我确认以上范围和策略，启用后可能立即检测并消耗模型额度</label>
+        onChange={e => setConfirmed(e.target.checked)} /> {labelText('consent', '我确认以上范围和策略，启用后可能立即检测并消耗模型额度')}</label>
     </>}
     {error && <span role="alert">{error}</span>}
     <div><button className="btn btn-primary" disabled={saving || stale || quality.running || (mustConfirm && !confirmed)}>
-      {saving ? '保存中…' : quality.running ? '请等待当前轮次完成' : '保存设置'}
+      {saving ? '保存中…' : quality.running ? '请等待当前轮次完成' : labelText('save', '保存设置')}
     </button></div>
   </form>;
 }

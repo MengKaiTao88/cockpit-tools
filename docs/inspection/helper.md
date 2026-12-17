@@ -27,7 +27,9 @@
 
 ### 可选的视觉评分
 
-评分端与被测模型独立。在助手进程环境提供用户已有供应商的完整 `INSPECTION_VISION_URL`、`INSPECTION_VISION_MODEL` 和可选的 `INSPECTION_VISION_KEY`。沿用原协议，地址以 `/responses` 或 `/chat/completions` 结尾，仅限 HTTPS 或本机 127.0.0.1 的 HTTP，不跟随重定向。不会自动读取桌面保存的供应商凭据。测试只用模拟服务，不配置真实密钥。
+评分端与被测模型独立。优先在助手环境以 `INSPECTION_VISION_PROVIDER_ID`、`INSPECTION_VISION_KEY_ID` 和 `INSPECTION_VISION_MODEL` 指定已有 Cockpit 供应商、密钥引用与模型。只有显式指定后才读取本地供应商目录，要求唯一匹配、明确支持识图且协议为 Responses 或 Chat。每次发送前重新核对目的地与协议，变动后暂停评分，重启助手并重新确认。不会把目录或凭据写入巡检历史。未明确协议、缺少识图能力或不受支持时保持关闭。
+
+也可在助手进程环境提供用户已有供应商的完整 `INSPECTION_VISION_URL`、`INSPECTION_VISION_MODEL` 和可选的 `INSPECTION_VISION_KEY`。沿用原协议，地址以 `/responses` 或 `/chat/completions` 结尾，仅限 HTTPS 或本机 127.0.0.1 的 HTTP，不跟随重定向。两种方式不能混用。测试只用模拟服务，不配置真实密钥。
 
 勾选并确认后，发送给界面所示接收方的内容为静态 PNG、随机轮次编号和评分要求，可能产生费用。不配置时仍可判客观题和看图。组合模式缺少有效视觉评分时不作联合处置。按主体 3、车架车轮 3、骑姿 2、完整度 2 计分，图像按账号最多保留最近两张，评分历史沿用原助手的记录上限。图像文件单独保存在本机状态目录。评分没有经过真实模型准确率验证。
 

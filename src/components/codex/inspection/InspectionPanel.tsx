@@ -1,3 +1,4 @@
+import { labelText } from './labels';
 import { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Settings2, X } from 'lucide-react';
 import { watch, type Query, type Jobs, type Job, type Pool, type View } from './inspection';
@@ -69,23 +70,23 @@ export function InspectionPanel({ view, change, accounts, selected, authorize }:
   };
   return <section className="inspection-panel" id="codex-inspection" aria-label={inPool ? '自动巡检' : '登录任务'}>
     <header className="inspection-line">
-      {task ? <button type="button" onClick={() => setDetail(undefined)}>‹ 返回{view === 'auth' ? '掉线巡检' : '登录任务'}</button>
+      {task ? <button type="button" onClick={() => setDetail(undefined)}>‹ 返回{view === 'auth' ? labelText('auth', '掉线巡检') : '登录任务'}</button>
         : view === 'jobs' ? <strong>登录任务</strong> : <>
-          <button type="button" aria-pressed={view === 'quality'} onClick={() => navigate('quality')}>智力巡检</button>
-          <button type="button" aria-pressed={view === 'auth'} onClick={() => navigate('auth')}>掉线巡检</button>
+          <button type="button" aria-pressed={view === 'quality'} onClick={() => navigate('quality')}>{labelText('quality', '智力巡检')}</button>
+          <button type="button" aria-pressed={view === 'auth'} onClick={() => navigate('auth')}>{labelText('auth', '掉线巡检')}</button>
         </>}
       <span className="inspection-spacer" />
       {inPool && view === 'quality' && pool &&
-        <button type="button" aria-expanded={settings} onClick={() => showSettings(!settings)}><Settings2 size={14} />设置</button>}
+        <button type="button" aria-expanded={settings} onClick={() => showSettings(!settings)}><Settings2 size={14} />{labelText('settings', '设置')}</button>}
       <button type="button" onClick={() => void openWorkbench().catch(() => setFallbackError(true))}>
-        <ExternalLink size={14} />备用工作台
+        <ExternalLink size={14} />{labelText('fallback', '备用工作台')}
       </button>
       <button type="button" aria-label="收起面板" onClick={() => navigate(null)}><X size={16} /></button>
     </header>
     {fallbackError && <p role="alert">请在浏览器中打开 http://127.0.0.1:4399/#login</p>}
     {!snapshot && <p role="status">正在读取本机状态…</p>}
     {snapshot?.error && <div role="alert">{snapshot.error}
-      <button type="button" onClick={() => refresh(n => n + 1)}>重新连接</button></div>}
+      <button type="button" onClick={() => refresh(n => n + 1)}>{labelText('reconnect', '重新连接')}</button></div>}
     {data && 'jobs' in data && <JobList data={data} page={setPage} detail={openTask} />}
     {data && 'status' in data && <JobDetails job={data} />}
     {pool && monitor && <>
@@ -97,7 +98,7 @@ export function InspectionPanel({ view, change, accounts, selected, authorize }:
       </div>
       {(!pool.connected || monitor.error) && <div role="alert">
         {!pool.connected ? '助手与账号池连接中断，下方为已有记录。' : '上次巡检未正常完成，请在备用工作台核对。'}
-        <button type="button" onClick={() => refresh(n => n + 1)}>重新连接</button>
+        <button type="button" onClick={() => refresh(n => n + 1)}>{labelText('reconnect', '重新连接')}</button>
       </div>}
       {view === 'quality' && (!pool.quality.inspection ? <p>旧版助手仅支持原有客观题。定时绘图、视觉评分、独立复测和导入核对需要助手扩展。</p>
         : pool.quality.inspection.needsReview ? <p role="alert">策略或评分服务已变化，新增检测与处置暂停。请核对设置。</p>

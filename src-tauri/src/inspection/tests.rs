@@ -151,3 +151,56 @@ fn extended_policy_and_visual_results_are_projected_without_raw_fields() {
     )
     .is_err());
 }
+
+#[tokio::test]
+async fn synthetic_helper_receives_one_confirmed_run_and_projects_its_png() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    if std::env::var("INSPECTION_MOCK_BRIDGE").as_deref() != Ok("1") {
+        return;
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../.github/inspection/mock-helper.mjs");
+    let mut server = Command::new("node")
+        .arg(path)
+        .stdout(Stdio::piped())
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(server.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let port = line.trim().parse::<u16>().unwrap();
+    let origin = format!("http://127.0.0.1:{port}");
+    let pool = execute(Query::Pool {}, &origin).await.unwrap();
+    let ext = &pool["quality"]["inspection"];
+    let save = json!({"kind":"configure","version":ext["version"],"confirmed":true,"enabled":false,
+        "edit":{"model":"mock","effort":"high","intervalMinutes":60,"bankMode":"builtin","concurrency":1},
+        "policy":{"mode":"both","vision":true,"isolate":false,"restore":false,"threshold":6,"maxRetests":2,
+        "confirmMinutes":5,"degradeThreshold":2,"recoverThreshold":2,"recoveryMinutes":10,"questionTimeoutSeconds":45}});
+    let saved = execute(serde_json::from_value(save).unwrap(), &origin)
+        .await
+        .unwrap();
+    let key = saved["quality"]["records"][0]["id"].as_str().unwrap();
+    let version = &saved["quality"]["inspection"]["version"];
+    let check =
+        json!({"kind":"check","account":key,"previous":null,"version":version,"confirmed":true});
+    let result = execute(serde_json::from_value(check.clone()).unwrap(), &origin)
+        .await
+        .unwrap();
+    assert!(!result.to_string().contains("CANARY"));
+    let round = &result["quality"]["records"][0]["history"][0];
+    assert_eq!(round["passedCount"], 3);
+    assert_eq!(round["visual"]["score"], 8);
+    assert!(execute(serde_json::from_value(check).unwrap(), &origin)
+        .await
+        .is_err());
+    let image = json!({"kind":"image","account":key,"runId":round["runId"]});
+    let data = execute(serde_json::from_value(image).unwrap(), &origin)
+        .await
+        .unwrap();
+    assert!(data["png"].as_str().unwrap().starts_with("iVBOR"));
+    drop(server.stdin.take());
+    assert!(server.wait().unwrap().success());
+}

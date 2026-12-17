@@ -1,3 +1,4 @@
+import { labelText } from './labels';
 import { useEffect, useState } from 'react';
 import type { Round, Visual } from './inspection';
 import { request } from './service';
@@ -28,7 +29,7 @@ function Preview({ id, round }: { id: string; round: Round }) {
       .catch(() => { if (!closed) show(''); });
     return () => { closed = true; };
   }, [id, runId, round.visual?.hasImage]);
-  return !round.visual?.hasImage ? <p>本轮无可用图片</p> : url
+  return !round.visual?.hasImage ? <p>{labelText('noImage', '本轮无可用图片')}</p> : url
     ? <img src={url} alt="自动巡检鹈鹕静态题图" /> : <p>{url === '' ? '图片已过期或暂时无法加载' : '加载中…'}</p>;
 }
 export function Evidence({ id, history }: { id: string; history: Round[] }) {
@@ -37,12 +38,12 @@ export function Evidence({ id, history }: { id: string; history: Round[] }) {
   if (current.mode === 'objective') return <p>本轮只测客观题，未生成图片。</p>;
   const previous = history.slice(1).find(r => r.basis === current.basis && r.visual?.hasImage);
   return <section>
-    <strong>自动巡检 · 静态画面评分</strong>
+    <strong>{labelText('autoDrawing', '自动巡检 · 静态画面评分')}</strong>
     <div className="inspection-drawings">{[current, previous].map((round, i) => {
-      if (!round) return <p key="none">尚无上一轮可比图</p>;
+      if (!round) return <p key="none">{labelText('noCompare', '尚无上一轮可比图')}</p>;
       const v = round.visual;
       return <figure key={round.runId}>
-        <figcaption>{i ? '上一轮可比图' : '本轮'} · {round.runId?.slice(0, 8)} · {new Date(round.at).toLocaleString()}</figcaption>
+        <figcaption>{i ? labelText('previous', '上一轮可比图') : labelText('current', '本轮')} · {round.runId?.slice(0, 8)} · {new Date(round.at).toLocaleString()}</figcaption>
         <Preview id={id} round={round} />
         <strong>{v ? score(v) : '未生成题图，未判分'}</strong>
         {v?.parts && <p>主体 {v.parts[0]}/3 · 自行车 {v.parts[1]}/3 · 骑姿 {v.parts[2]}/2 · 完整度 {v.parts[3]}/2</p>}
@@ -50,6 +51,6 @@ export function Evidence({ id, history }: { id: string; history: Round[] }) {
         <figcaption>{v?.source} {v?.at && new Date(v.at).toLocaleString()} {v?.rubric}</figcaption>
       </figure>;
     })}</div>
-    <p>静态评分无法判断动画流畅度。单次低分只供观察。</p>
+    <p>{labelText('notice', '静态评分无法判断动画流畅度。单次低分只供观察。')}</p>
   </section>;
 }

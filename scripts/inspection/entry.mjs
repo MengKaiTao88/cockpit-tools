@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 
 const header = `import { attach } from "./inspection/monitor.mjs";
 import { backup } from "./inspection/entry.mjs";
-import { visionProvider } from "./inspection/visual.mjs";
+import { configuredVision, catalogLoader } from "./inspection/provider.mjs";
 import { BENCHMARK_VERSION, makeChallenge, gradeChallenge } from "./quality-benchmarks.mjs";
 import { nextScheduledAt, gradeCustom } from "./quality-settings.mjs";
 `;
@@ -18,8 +18,7 @@ const setup = `
     stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
     jobs:()=>jobs, currentJobs:()=>source.jobs(), ready:()=>sourceReady && !stopping,
     benchmarkVersion:BENCHMARK_VERSION, makeChallenge, gradeChallenge, nextScheduledAt, gradeCustom,
-    provider:visionProvider({url:process.env.INSPECTION_VISION_URL,
-      model:process.env.INSPECTION_VISION_MODEL, key:process.env.INSPECTION_VISION_KEY})
+    provider:await configuredVision(process.env,catalogLoader(cockpitData))
   });
   const poolStatus = () => inspection.project(originalPoolStatus());`;
 

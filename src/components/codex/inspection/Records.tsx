@@ -1,3 +1,4 @@
+import { labelText } from './labels';
 import { useState } from 'react';
 import { conclusion, latestResult, phaseLabel, type Pool, type Job, type Jobs } from './inspection';
 import { Evidence, score } from './Evidence';
@@ -71,10 +72,10 @@ export function AuthRecords({ rows, detail, label, pool, refresh, authorize }: {
     <div className="inspection-line">
       {row.jobId && <button type="button" onClick={() => detail(row.jobId!)}>查看任务</button>}
       {row.canAuthorize && !row.jobId && pool.connected && pool.quality.inspection &&
-        <ConfirmAction label="本人重新授权" message="重新核对登录任务后打开原生授权，五分钟内不重复发起。"
+        <ConfirmAction label={labelText('reauth', '本人重新授权')} message="重新核对登录任务后打开原生授权，五分钟内不重复发起。"
           query={{ kind: 'authorize', version: pool.quality.inspection.version, confirmed: true, account: row.id }}
           refresh={() => { authorize(row.id); refresh(); }} />}
-      {row.ticket && pool.quality.inspection && <ConfirmAction key={row.ticket} label="仅重试导入"
+      {row.ticket && pool.quality.inspection && <ConfirmAction key={row.ticket} label={labelText('retry', '仅重试导入')}
         message="只核对并重新交接本任务，不重新登录。" refresh={refresh}
         query={{ kind: 'retryImport', version: pool.quality.inspection.version, confirmed: true, account: row.id, ticket: row.ticket }} />}
     </div>
@@ -116,18 +117,18 @@ export function QualityRecords({ rows, label, quality, refresh }: {
         <span>上次 {time(row.lastCheckedAt)}{row.scheduled && ' · 计划 ' + time(row.nextDueAt)}</span>
         <div className="inspection-line">
           {ext && row.canReconcile && row.lastRunId &&
-            <ConfirmAction label="核对中断操作" message="按当前账号池状态结束待确认操作。缺席成员将保持移出，不自动恢复。"
+            <ConfirmAction label={labelText('review', '核对中断操作')} message="按当前账号池状态结束待确认操作。缺席成员将保持移出，不自动恢复。"
               refresh={refresh} query={{ kind: 'reconcile', version: ext.version, confirmed: true,
                 account: row.id, previous: row.lastRunId }} />}
           {ext && row.canCheck && !row.checking && !row.queued &&
-            <ConfirmAction key={ext.version + row.lastRunId} label={latest ? '复测' : '立即检测'} refresh={refresh}
+            <ConfirmAction key={ext.version + row.lastRunId} label={latest ? labelText('retest', '复测') : labelText('check', '立即检测')} refresh={refresh}
               message={label(row.id) + ' · ' + s.model + ' / ' + s.effort + ' · ' +
                 estimate(ext.policy, s.bankMode, s.customCount, 1) + (ext.policy.vision ? ' 题图将发往 ' + ext.provider : '')}
               query={{ kind: 'check', version: ext.version, account: row.id, previous: row.lastRunId ?? null, confirmed: true }} />}
           <button type="button" aria-expanded={expanded?.id === row.id && !expanded.drawings}
-            onClick={() => toggle(row.id, false)}>记录</button>
+            onClick={() => toggle(row.id, false)}>{labelText('history', '记录')}</button>
           <button type="button" aria-expanded={expanded?.id === row.id && expanded.drawings}
-            onClick={() => toggle(row.id, true)}>绘图</button>
+            onClick={() => toggle(row.id, true)}>{labelText('drawing', '绘图')}</button>
         </div>
       </div>
       {expanded?.id === row.id && (expanded.drawings ? <><Evidence id={row.id} history={history} /><Drawings id={row.id} /></> :
