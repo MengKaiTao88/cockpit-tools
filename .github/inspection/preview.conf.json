@@ -1,0 +1,22 @@
+{
+  "productName": "Cockpit Inspection Preview",
+  "identifier": "io.github.mengkaitao88.cockpit-inspection-preview",
+  "build": {
+    "beforeBuildCommand": "node scripts/prepare-tauri.cjs"
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "windows": {
+      "nsis": {
+        "installerHooks": null,
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["cockpit-inspection-preview"] }
+    },
+    "updater": { "endpoints": [] }
+  }
+}

@@ -1,0 +1,66 @@
+name: Inspection preview · Windows x64
+run-name: Windows x64 preview · ${{ github.ref_name }} · ${{ github.run_number }}
+
+on:
+  push:
+    branches: [feature/codex-auto-inspection]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inspection-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.repository == 'MengKaiTao88/cockpit-tools' && github.ref == 'refs/heads/feature/codex-auto-inspection'
+    runs-on: windows-latest
+    timeout-minutes: 115
+    env:
+      WINDOWS_TARGET: x86_64-pc-windows-msvc
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Select stable Rust for x64 MSVC
+        run: |
+          rustup default stable
+          rustup target add "$env:WINDOWS_TARGET"
+          rustc -Vv
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: inspection-preview-windows-x64-v1
+          cache-workspace-crates: 'false'
+          workspaces: '. -> target'
+      - name: Install locked frontend dependencies
+        run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Test updater handling with simulated responses
+        run: node --experimental-strip-types --test scripts/release/verify_published_updater_manifests.test.cjs src/utils/updaterRetry.test.ts
+      - name: Type-check and build production frontend
+        run: npm run build
+      - name: Build CLI and unsigned NSIS preview
+        run: node scripts/tauri.cjs build --ci --target "$env:WINDOWS_TARGET" --bundles nsis --config .github/inspection/preview.conf.json
+      - name: Install on disposable runner and verify payload
+        timeout-minutes: 6
+        run: ./.github/inspection/verify-install.ps1
+      - name: Upload verified test installer only
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: cockpit-inspection-preview-windows-x64-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            inspection-output/*-setup.exe
+            inspection-output/SHA256SUMS.txt
+            inspection-output/BUILD.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
