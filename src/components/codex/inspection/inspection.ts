@@ -27,7 +27,8 @@ type Monitor = {
   enabled: boolean; running: boolean; lastCheckAt: number | null; nextCheckAt: number | null;
   error: boolean;
 };
-export type Pool = {
+type Personal = { readOnly?: boolean; updateState?: string };
+export type Pool = Personal & {
   connected: boolean;
   quality: Monitor & {
     settings: Settings; inspection?: Extension;
@@ -43,11 +44,11 @@ export type Pool = {
       jobStatus?: 'completed' | 'failed' | 'canceled' | 'unknown'; canAuthorize?: boolean; id: string; stage: string; reason: string; jobId: string | null; observedAt: number | null }[];
   };
 };
-export type Job = {
+export type Job = Personal & {
   id: string; label: string; status: string; started: number | null; updated: number | null;
   accepted?: boolean; smsAt?: number; attempt?: number; sms?: string; delivery?: string; issue?: string;
 };
-export type Jobs = { page: number; pages: number; jobs: Job[] };
+export type Jobs = Personal & { page: number; pages: number; jobs: Job[] };
 export type Query = { kind: 'pool' } | { kind: 'jobs'; page: number } | { kind: 'detail'; id: string }
   | { kind: 'check'; account: string; previous: string | null; version: string; confirmed: boolean }
   | { kind: 'authorize'; account: string; version: string; confirmed: boolean }

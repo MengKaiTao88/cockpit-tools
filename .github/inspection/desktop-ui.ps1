@@ -122,7 +122,12 @@ try {
     }
     if (!$Reopen) { Test-OfficialControls }
     Select-Button 'inspection entry' $entry
-    Assert-Text 'native pool snapshot' @('上次检查', '未签名测试版')
+    if ($Reopen -eq 3) {
+        Assert-Text 'read-only bridge' @('上次检查','本机后台只读','已是最新版本')
+        if (Find-NamedControl Button '^(复测|Retest)$') { throw 'Unexpected write control' }
+    } else {
+        Assert-Text 'native pool snapshot' @('上次检查', '未签名测试版')
+    }
     if (!$Reopen) {
         Select-Button 'inspection settings' '^(设置|Settings)$'
         $mode = Wait-Control 'checks selector' { Find-NamedControl ComboBox '^(检测内容|Checks)' }

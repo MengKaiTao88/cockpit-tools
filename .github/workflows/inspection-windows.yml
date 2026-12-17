@@ -92,7 +92,7 @@ jobs:
           workspaces: '. -> target'
       - name: Run isolated adapter tests with the Windows Common Controls manifest
         run: |
-          & ./scripts/run-windows-lib-tests.ps1 'inspection::tests::' | Tee-Object -Variable result
+          & ./scripts/run-windows-lib-tests.ps1 'inspection::' | Tee-Object -Variable result
           if ($LASTEXITCODE -ne 0 -or !($result -match 'test result: ok\. [1-9][0-9]* passed')) { throw 'Native tests did not pass' }
   preview:
     needs: regressions
@@ -148,6 +148,8 @@ jobs:
           key: ${{ steps.stage.outputs.key }}
   installation:
     needs: [preview, native]
+    outputs:
+      personal: ${{ steps.personal.outputs.name }}
     runs-on: windows-latest
     timeout-minutes: 15
     env:
@@ -182,6 +184,17 @@ jobs:
       - name: Install on disposable runner and verify payload
         timeout-minutes: 6
         run: ./.github/inspection/verify-install.ps1
+      - name: Stage personal sandbox payload for signing
+        id: personal
+        run: '"name=personal-x64-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT'
+      - name: Upload isolated payload
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ steps.personal.outputs.name }}
+          path: personal.cpi
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
       - name: Upload standalone helper extension for isolated testing
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -203,3 +216,27 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+  provenance:
+    needs: installation
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      # No checkout and no execution of code from the merged application.
+      - name: Retrieve the tested personal payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAYLOAD: ${{ needs.installation.outputs.personal }}
+        run: |
+          [[ "$PAYLOAD" =~ ^personal-x64-[0-9]+-[0-9]+$ ]]
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$PAYLOAD"
+          test -f personal.cpi
+      - name: Sign the isolated personal package using GitHub build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: personal.cpi
+          create-storage-record: false

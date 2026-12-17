@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync } from 'node:fs';
+import { serve } from '../../scripts/inspection/personal-bridge.mjs';
 import http from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -46,6 +47,7 @@ async function launch(reopen) {
       COCKPIT_TOOLS_TEST_DATA_DIR: join(root, 'data'),
       COCKPIT_TOOLS_DATA_DIR: join(root, 'data'),
       WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview'),
+      ...(reopen === 3 ? { COCKPIT_INSPECTION_BRIDGE: root } : {}),
     },
   });
   try {
@@ -85,6 +87,19 @@ try {
     console.log(reopen ? 'App restarted. Both entries and images reloaded with no additional probes.'
       : 'Installed UI passed. Combined check 3/10, confirmed retest 8/10, two PNGs, masked login task and unknown delivery.');
     if (!reopen) await wait(3000);
+  }
+  // The separate entry checks may install a retained, pre-bridge package.
+  if (process.argv[3] === '--personal') {
+    mkdirSync(join(root,'requests'));
+    mkdirSync(join(root,'responses'));
+    const stop = new AbortController();
+    const running = serve(root,stop.signal,()=>'current');
+    try {
+      await wait(3000);
+      await launch(3);
+      assert.equal(results().probes,8);
+      assert.equal(results().scores,2);
+    } finally { stop.abort(); await running; }
   }
 } finally {
   for (const service of [jobs, server]) {

@@ -8,6 +8,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod projection;
+mod personal;
 #[cfg(test)]
 mod tests;
 
@@ -524,6 +525,9 @@ pub async fn codex_inspection(
 ) -> std::result::Result<Value, &'static str> {
     if window.label() != "main" {
         return Err("denied");
+    }
+    if let Some(root) = std::env::var_os("COCKPIT_INSPECTION_BRIDGE") {
+        return personal::read(query, std::path::Path::new(&root)).await;
     }
     let (origin, _) = query.service();
     execute(query, origin).await

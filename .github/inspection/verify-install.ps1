@@ -70,8 +70,10 @@ foreach ($file in @('cockpit-tools.exe', 'cockpit-cli.exe')) {
 node .github/inspection/check-payload.cjs $dest $package.DirectoryName
 if ($LASTEXITCODE -ne 0) { throw 'Preview failed canary scan' }
 ./scripts/release/verify-embedded-frontend.ps1 -Executable $desktopPath -ExpectedSha256 $desktopHash -EvidenceRoot $env:RUNNER_TEMP
-node .github/inspection/desktop-test.mjs $desktopPath
+node .github/inspection/desktop-test.mjs $desktopPath --personal
 if ($LASTEXITCODE -ne 0) { throw 'Installed desktop workflow failed' }
+node .github/inspection/pack-personal.cjs $desktopPath
+if ($LASTEXITCODE -ne 0) { throw 'Personal desktop package failed' }
 if ($env:PRIOR_SETUP) {
     Assert-SyntheticData
     if ((Get-DesktopHash) -eq $priorHash) { throw 'Installer did not replace the old desktop executable' }

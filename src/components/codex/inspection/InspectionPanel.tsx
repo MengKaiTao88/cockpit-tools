@@ -78,6 +78,11 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
   const index = useAccountIndex(accounts, inPool);
   if (!view) return null;
   const data = snapshot?.data;
+  const readOnly = data?.readOnly === true;
+  const updates: Record<string, string> = {
+    current: '已是最新版本', checking: '正在检查更新', staged: '新版本已验签，重启增强版后生效',
+    unavailable: '暂时无法检查更新，保留当前版本', blocked: '未通过更新校验，保留当前版本',
+  };
   const pool = data && 'quality' in data ? data : undefined;
   const mode = view === 'auth' ? 'auth' : 'quality';
   const monitor = pool?.[mode];
@@ -97,13 +102,14 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
           <button type="button" aria-pressed={view === 'auth'} onClick={() => navigate('auth')}>{labelText('auth', '掉线巡检')}</button>
         </>}
       <span className="inspection-spacer" />
-      {inPool && view === 'quality' && pool &&
+      {inPool && view === 'quality' && pool && !readOnly &&
         <button type="button" aria-expanded={settings} onClick={() => showSettings(!settings)}><Settings2 size={14} />{labelText('settings', '设置')}</button>}
-      <button type="button" onClick={() => void openWorkbench().catch(() => setFallbackError(true))}>
+      {!readOnly && <button type="button" onClick={() => void openWorkbench().catch(() => setFallbackError(true))}>
         <ExternalLink size={14} />{labelText('fallback', '备用工作台')}
-      </button>
+      </button>}
       <button type="button" aria-label="收起面板" onClick={() => navigate(null)}><X size={16} /></button>
     </header>
+    {readOnly && <p>个人版 · 本机后台只读。账号是独立副本，登录和账号变更请在原版操作。</p>}
     {fallbackError && <p role="alert">请在浏览器中打开 http://127.0.0.1:4399/#login</p>}
     {!snapshot && <p role="status">正在读取本机状态…</p>}
     {snapshot?.error && <div role="alert">{snapshot.error}
@@ -121,11 +127,11 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
         {!pool.connected ? '助手与账号池连接中断，下方为已有记录。' : '上次巡检未正常完成，请在备用工作台核对。'}
         <button type="button" onClick={() => refresh(n => n + 1)}>{labelText('reconnect', '重新连接')}</button>
       </div>}
-      {view === 'quality' && (!pool.quality.inspection ? <p>旧版助手仅支持原有客观题。定时绘图、视觉评分、独立复测和导入核对需要助手扩展。</p>
+      {view === 'quality' && !readOnly && (!pool.quality.inspection ? <p>旧版助手仅支持原有客观题。定时绘图、视觉评分、独立复测和导入核对需要助手扩展。</p>
         : pool.quality.inspection.needsReview ? <p role="alert">策略或评分服务已变化，新增检测与处置暂停。请核对设置。</p>
         : !pool.quality.inspection.initialized ? <p>请在设置中确认范围并启用增强规则。当前沿用原助手策略。</p>
         : pool.quality.inspection.scopeChanged ? <p>新成员尚未加入检测，请在设置中重新确认范围。</p> : null)}
-      {view === 'quality' && settings && <SettingsForm quality={pool.quality}
+      {view === 'quality' && settings && !readOnly && <SettingsForm quality={pool.quality}
         done={() => { showSettings(false); refresh(n => n + 1); }} />}
       <div className="inspection-records">
         {!monitor.records.some(match) && <p>暂无匹配的巡检记录</p>}
@@ -138,6 +144,8 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
               }} />}
       </div>
     </>}
-    <footer>官方基线 {build.baseline} · 增强版 {build.version} {build.commit.slice(0, 8)} · {build.signed ? '更新状态见应用设置' : '未签名测试版，自动更新已关闭'}</footer>
+    <footer>官方基线 {build.baseline} · 增强版 {build.version} {build.commit.slice(0, 8)} · {readOnly
+      ? updates[data?.updateState ?? ''] ?? '个人更新由本机启动器管理'
+      : build.signed ? '更新状态见应用设置' : '未签名测试版，自动更新已关闭'}</footer>
   </section>;
 }
