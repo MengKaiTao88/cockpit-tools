@@ -69,6 +69,11 @@ jobs:
 
   candidate:
     needs: discover
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
     if: needs.discover.outputs.tag != '' && needs.discover.outputs.cached != 'true'
     uses: MengKaiTao88/cockpit-tools/.github/workflows/inspection-windows.yml@feature/codex-auto-inspection
     with:
