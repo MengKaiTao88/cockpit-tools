@@ -24,20 +24,22 @@ $manifestContent = @'
 </assembly>
 '@
 
-# Build (or reuse) the lib test binary without running it.
-cargo test --locked --package cockpit-tools --lib --no-run
+# Cargo can put the test executable under build/<package>/<hash>/out.
+# Select the artifact Cargo actually linked instead of guessing its location.
+$artifacts = @(cargo test --locked --package cockpit-tools --lib --no-run --message-format=json-render-diagnostics |
+    ForEach-Object { ConvertFrom-Json -InputObject $_ } |
+    Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'antigravity_cockpit_tools_lib' -and $_.profile.test -and $_.executable })
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$testExe = Get-ChildItem '..\target\debug\deps\antigravity_cockpit_tools_lib-*.exe' |
-    Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $testExe) { Write-Error 'lib test executable not found' }
+if ($artifacts.Count -ne 1) { throw "Expected one lib test executable, found $($artifacts.Count)" }
+$testExe = Get-Item -LiteralPath $artifacts[0].executable
 
 $mt = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\mt.exe' |
     Sort-Object FullName -Descending | Select-Object -First 1
 if ($mt) {
     $manifestPath = Join-Path $env:TEMP 'cockpit-test-comctl6.manifest'
     Set-Content -LiteralPath $manifestPath -Value $manifestContent -Encoding UTF8
-    & $mt.FullName -nologo -manifest $manifestPath -outputresource:"$($testExe.FullName);#1"
+    & $mt.FullName -nologo -manifest $manifestPath "-outputresource:$($testExe.FullName);#1"
     if ($LASTEXITCODE -ne 0) { Write-Error 'mt.exe manifest embedding failed' }
     Write-Host "Embedded Common-Controls v6 manifest into $($testExe.Name)"
 } else {
