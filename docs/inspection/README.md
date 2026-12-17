@@ -1,12 +1,12 @@
 # Cockpit Tools · Codex 自动巡检
 
-这是基于官方 v1.6.2 的非官方增强分支。Windows 构建提供未签名的测试安装包，另为个人隔离环境生成带 GitHub 构建来源证明的程序包。尚未发布正式增强版。
+这是基于官方 v1.6.2 的非官方增强分支。Windows 个人完整版保留官方程序标识、原生回调协议和 CLI，使用独立的本机启动器管理更新。本仓库不发布正式安装包。
 
 - [第二、三阶段规格](https://github.com/MengKaiTao88/cockpit-tools/issues/2) 与[扩展安装、后台职责和回退](helper.md)
 - [第一阶段开发规格与验收范围](https://github.com/MengKaiTao88/cockpit-tools/issues/1)
 - [第二、三阶段测试附件与验收记录](verification-issue-2.md)
 - [第一阶段测试记录和审查结果](verification-2026-12-17.md)
-- [Windows x64 测试构建](windows-preview.md) 用于验证打包和安装。测试包不进入正式更新渠道。
+- [Windows x64 个人完整版和历史预览构建](windows-preview.md) 说明验签、安装验证与更新边界。
 - [离线交互原型](prototype.html) 可下载后在浏览器中打开。所有示例均为虚构数据。
 - [官方基线](https://github.com/jlcodes99/cockpit-tools/releases/tag/v1.6.2)
 - 原型图标取自 Lucide，许可见 [Lucide 声明](lucide-LICENSE.txt)。
