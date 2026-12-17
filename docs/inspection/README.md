@@ -3,6 +3,7 @@
 这是基于官方 v1.6.2 的非官方增强分支，当前交付为规格与交互原型，尚未发布增强版安装包。
 
 - [开发规格与验收范围](https://github.com/MengKaiTao88/cockpit-tools/issues/1)
+- [Windows x64 测试构建](windows-preview.md) 用于验证打包和安装。测试包不进入正式更新渠道。
 - [离线交互原型](prototype.html) 可下载后在浏览器中打开。所有示例均为虚构数据。
 - [官方基线](https://github.com/jlcodes99/cockpit-tools/releases/tag/v1.6.2)
 - 原型图标取自 Lucide，许可见 [Lucide 声明](lucide-LICENSE.txt)。

@@ -41,11 +41,12 @@ jobs:
         with:
           shared-key: inspection-preview-windows-x64-v1
           cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
           workspaces: '. -> target'
       - name: Install locked frontend dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Test updater handling with simulated responses
-        run: node --experimental-strip-types --test scripts/release/verify_published_updater_manifests.test.cjs src/utils/updaterRetry.test.ts
+        run: node --experimental-strip-types --test .github/inspection/payload.test.cjs scripts/release/verify_published_updater_manifests.test.cjs src/utils/updaterRetry.test.ts
       - name: Type-check and build production frontend
         run: npm run build
       - name: Build CLI and unsigned NSIS preview

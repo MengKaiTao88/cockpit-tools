@@ -30,7 +30,12 @@ $proc = Start-Process -FilePath $package.FullName -ArgumentList "/S /D=$dest" -W
 if ($proc.ExitCode -ne 0) { throw "Preview install failed with exit code $($proc.ExitCode)" }
 $payload = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter '*.exe')
 foreach ($file in @('cockpit-tools.exe', 'cockpit-cli.exe')) {
-    $expected = (Get-FileHash -LiteralPath (Join-Path $release $file) -Algorithm SHA256).Hash
+    $original = Join-Path $release $file
+    $expected = (Get-FileHash -LiteralPath $original -Algorithm SHA256).Hash
+    if ($file -eq 'cockpit-tools.exe') {
+        $expected = node .github/inspection/payload.cjs $original
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot determine expected NSIS payload hash' }
+    }
     $matching = @($payload | Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $expected })
     if (!$matching.Count) { throw "Missing or changed payload for $file" }
     Assert-X64Application $matching[0].FullName
