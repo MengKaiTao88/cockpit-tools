@@ -1,6 +1,7 @@
 // Disposable service used only by the native adapter tests. No filesystem
 // access to the user's assistant and no connections to a model or login server.
 import http from 'node:http';
+import { pathToFileURL } from 'node:url';
 import { attach } from '../../scripts/inspection/monitor.mjs';
 
 const accountId = 'CANARY_MOCK';
@@ -31,7 +32,8 @@ const settings = {
   recoverThreshold: 2,
   degradeThreshold: 2,
 };
-let probes = 0;
+const standalone = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+let probes = 0, scores = 0;
 const monitor = {
   state: { revision: 1, enabled: false, settings, records: { [accountId]: row } },
   pool: { connected: true, members: [member] },
@@ -60,7 +62,7 @@ const monitor = {
       return {
         kind: 'complete',
         answer:
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50"><circle cx="10" cy="10" r="7"/></svg>',
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50"><circle cx="${scores ? 35 : 10}" cy="10" r="7"/></svg>`,
       };
     },
   },
@@ -69,19 +71,19 @@ const api = attach({
   monitor,
   auth: { state: { records: {} } },
   makeChallenge: () => ({}),
-  gradeChallenge: () => ({ result: 'passed', reason: 'correct' }),
+  gradeChallenge: () => !standalone && probes === 1
+    ? { result: 'failed', reason: 'wrong_answer' }
+    : { result: 'passed', reason: 'correct' },
   nextScheduledAt: (_, now) => now + 3600000,
   provider: {
     identity: 'mock',
     label: 'mock.invalid / demo',
-    score: async ({ round }) => ({
-      round,
-      subject: 3,
-      bicycle: 2,
-      posture: 1,
-      integrity: 2,
-      findings: ['frame_wrong'],
-    }),
+    score: async ({ round }) => {
+      scores++;
+      return !standalone && scores === 1
+        ? { round, subject: 1, bicycle: 1, posture: 0, integrity: 1, findings: ['wheel_missing'] }
+        : { round, subject: 3, bicycle: 2, posture: 1, integrity: 2, findings: ['frame_wrong'] };
+    },
   },
 });
 const status = () =>
@@ -90,7 +92,8 @@ const status = () =>
     qualityMonitor: { running: false, enabled: monitor.state.enabled, settings, records: [structuredClone(row)] },
     authMonitor: { enabled: false, running: false, records: [] },
   });
-const server = http.createServer(async (req, res) => {
+export const results = () => ({ probes, scores, row, settings, enabled: monitor.state.enabled });
+export const server = http.createServer(async (req, res) => {
   function reply(code, value) {
     res.writeHead(code, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(value));
@@ -110,11 +113,13 @@ const server = http.createServer(async (req, res) => {
     reply(409, {});
   }
 });
-server.listen(0, '127.0.0.1', () => console.log(server.address().port));
-process.stdin.resume();
-process.stdin.on('end', () => {
-  server.close();
-  server.closeAllConnections();
-  process.exitCode = probes === 4 ? 0 : 1;
-});
-setTimeout(() => process.exit(1), 45000).unref();
+if (standalone) {
+  server.listen(0, '127.0.0.1', () => console.log(server.address().port));
+  process.stdin.resume();
+  process.stdin.on('end', () => {
+    server.close();
+    server.closeAllConnections();
+    process.exitCode = probes === 4 && scores === 1 ? 0 : 1;
+  });
+  setTimeout(() => process.exit(1), 45000).unref();
+}

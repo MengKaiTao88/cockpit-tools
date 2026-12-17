@@ -7,6 +7,8 @@ on:
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
+      - '.github/inspection/desktop-*'
+      - '.github/workflows/inspection-acceptance.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -173,6 +175,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./.github/inspection/previous.ps1
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+      - run: npm ci --prefix scripts/inspection --ignore-scripts --no-audit --no-fund
       - name: Install on disposable runner and verify payload
         timeout-minutes: 6
         run: ./.github/inspection/verify-install.ps1

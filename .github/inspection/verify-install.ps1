@@ -70,6 +70,8 @@ foreach ($file in @('cockpit-tools.exe', 'cockpit-cli.exe')) {
 node .github/inspection/check-payload.cjs $dest $package.DirectoryName
 if ($LASTEXITCODE -ne 0) { throw 'Preview failed canary scan' }
 ./scripts/release/verify-embedded-frontend.ps1 -Executable $desktopPath -ExpectedSha256 $desktopHash -EvidenceRoot $env:RUNNER_TEMP
+node .github/inspection/desktop-test.mjs $desktopPath
+if ($LASTEXITCODE -ne 0) { throw 'Installed desktop workflow failed' }
 if ($env:PRIOR_SETUP) {
     Assert-SyntheticData
     if ((Get-DesktopHash) -eq $priorHash) { throw 'Installer did not replace the old desktop executable' }
@@ -94,5 +96,6 @@ $hash = (Get-FileHash -LiteralPath $copy.FullName -Algorithm SHA256).Hash.ToLowe
     "Target: $env:WINDOWS_TARGET"
     $rollback
     'Verified: silent NSIS installation, AMD64 app and CLI hashes, isolated WebView2 startup, production output canary scan.'
+    'Installed UI: synthetic checks and retest, PNG comparison, masked login task, app restart with helper still running.'
     "SHA-256: $hash"
 ) | Tee-Object -FilePath (Join-Path $out.FullName 'BUILD.txt') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

@@ -1,0 +1,46 @@
+name: Inspection · installed desktop checks
+on:
+  push:
+    branches: [feature/codex-auto-inspection]
+    paths:
+      - '.github/workflows/inspection-acceptance.yml'
+      - '.github/inspection/desktop-*'
+      - '.github/inspection/mock-helper.mjs'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  installed:
+    if: github.repository == 'MengKaiTao88/cockpit-tools' && github.ref == 'refs/heads/feature/codex-auto-inspection'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/inspection
+            scripts/inspection
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+      - run: npm ci --prefix scripts/inspection --ignore-scripts --no-audit --no-fund
+      - name: Download latest verified preview from this fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/inspection/previous.ps1
+      - name: Install and exercise both entries twice with synthetic data
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or !$env:PRIOR_SETUP) { throw 'No isolated runner or verified preview' }
+          $dest = Join-Path $env:RUNNER_TEMP 'desktop-acceptance'
+          if (Test-Path -LiteralPath $dest) { throw 'Expected an empty installation location' }
+          $hash = (Get-FileHash -LiteralPath $env:PRIOR_SETUP -Algorithm SHA256).Hash
+          Write-Output "Testing preview from run $env:PRIOR_RUN with SHA256 $hash"
+          $install = Start-Process -FilePath $env:PRIOR_SETUP -ArgumentList "/S /D=$dest" -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw 'Desktop installation failed' }
+          $app = @(Get-ChildItem -LiteralPath $dest -File -Recurse -Filter 'cockpit-tools.exe')
+          if ($app.Count -ne 1) { throw 'Expected a single installed application' }
+          node .github/inspection/desktop-test.mjs $app[0].FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Installed desktop checks failed' }
+          "Passed installed desktop checks for preview run $env:PRIOR_RUN, SHA256 $hash" >> $env:GITHUB_STEP_SUMMARY
