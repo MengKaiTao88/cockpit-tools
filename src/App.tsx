@@ -82,6 +82,7 @@ import type {
 } from './types/updater';
 import type { RemoteUpdatePromptMode } from './types/remoteConfig';
 import type { Update as UpdaterUpdate } from '@tauri-apps/plugin-updater';
+import inspectionBuild from './components/codex/inspection/build.json';
 import {
   parseUpdaterReleaseNotes, resolveUpdaterDownloadUrl,
 } from './utils/updaterReleaseNotes';
@@ -1516,6 +1517,9 @@ function MainApp() {
   }, [updateRuntimeInfo]);
 
   const runUpdaterCheck = useCallback(async () => {
+    if (!inspectionBuild.signed) {
+      throw new Error('增强版测试包未签名，已关闭自动更新。请查看增强分支的验证结果。');
+    }
     const { check } = await import('@tauri-apps/plugin-updater');
     const target = getUpdaterCheckTarget();
     return target ? check({ target }) : check();
@@ -2282,7 +2286,7 @@ function MainApp() {
 
   // Check for updates on startup
   useEffect(() => {
-    if (!updateRuntimeInfoLoaded) {
+    if (!inspectionBuild.signed || !updateRuntimeInfoLoaded) {
       return;
     }
 

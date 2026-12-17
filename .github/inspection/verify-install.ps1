@@ -22,12 +22,39 @@ $packages = @(Get-ChildItem -LiteralPath (Join-Path $release 'bundle/nsis') -Fil
 if ($packages.Count -ne 1) { throw "Expected one NSIS installer, found $($packages.Count)" }
 $package = $packages[0]
 $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
-$short = $env:GITHUB_SHA.Substring(0, 12)
+$build = Get-Content -Raw 'src/components/codex/inspection/build.json' | ConvertFrom-Json
+if ($build.commit -ne $env:FEATURE_SHA -or $build.signed -ne $false) { throw 'Unexpected preview metadata' }
+$short = $build.commit.Substring(0, 12)
 $dest = Join-Path $env:RUNNER_TEMP "inspection-$short"
 if (Test-Path -LiteralPath $dest) { throw 'Expected a clean install directory' }
-# NSIS requires /D last, without quotes, including when the path contains spaces.
-$proc = Start-Process -FilePath $package.FullName -ArgumentList "/S /D=$dest" -WindowStyle Hidden -Wait -PassThru
-if ($proc.ExitCode -ne 0) { throw "Preview install failed with exit code $($proc.ExitCode)" }
+function Install-InspectionPreview([string]$Setup) {
+    # NSIS requires /D last, without quotes, including when the path contains spaces.
+    $proc = Start-Process -FilePath $Setup -ArgumentList "/S /D=$dest" -WindowStyle Hidden -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "Preview install failed with exit code $($proc.ExitCode)" }
+}
+function Get-DesktopHash {
+    $exe = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter 'cockpit-tools.exe')
+    if ($exe.Count -ne 1) { throw 'Expected one installed desktop executable' }
+    return (Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256).Hash
+}
+$rollback = 'No retained earlier installer. Upgrade and rollback not tested.'
+if ($env:PRIOR_SETUP) {
+    Install-InspectionPreview $env:PRIOR_SETUP
+    $priorHash = Get-DesktopHash
+    $env:COCKPIT_TOOLS_TEST_DATA_DIR = Join-Path $env:RUNNER_TEMP 'inspection-fixture-data'
+    $data = New-Item -ItemType Directory -Path $env:COCKPIT_TOOLS_TEST_DATA_DIR
+    $marker = [guid]::NewGuid().ToString()
+    foreach ($file in @('settings.json','accounts.json','inspection-history.json')) {
+        @{ sample = $marker } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $data.FullName $file)
+    }
+    function Assert-SyntheticData {
+        foreach ($file in @('settings.json','accounts.json','inspection-history.json')) {
+            $content = Get-Content -Raw -LiteralPath (Join-Path $data.FullName $file) | ConvertFrom-Json
+            if ($content.sample -ne $marker) { throw 'Synthetic data changed' }
+        }
+    }
+}
+Install-InspectionPreview $package.FullName
 $payload = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter '*.exe')
 foreach ($file in @('cockpit-tools.exe', 'cockpit-cli.exe')) {
     $original = Join-Path $release $file
@@ -42,6 +69,14 @@ foreach ($file in @('cockpit-tools.exe', 'cockpit-cli.exe')) {
     Write-Output "Verified installed x64 payload: $file"
 }
 
+if ($env:PRIOR_SETUP) {
+    Assert-SyntheticData
+    if ((Get-DesktopHash) -eq $priorHash) { throw 'Installer did not replace the old desktop executable' }
+    Install-InspectionPreview $env:PRIOR_SETUP
+    if ((Get-DesktopHash) -ne $priorHash) { throw 'Rollback did not restore the prior executable' }
+    Assert-SyntheticData
+    $rollback = "Installer replacement and rollback from run $env:PRIOR_RUN verified. Synthetic files unchanged. No application migration tested."
+}
 $out = New-Item -ItemType Directory -Path 'inspection-output'
 $name = "Cockpit-Inspection-Preview-$version-$short-x64-setup.exe"
 $copy = Copy-Item -LiteralPath $package.FullName -Destination (Join-Path $out.FullName $name) -PassThru
@@ -51,9 +86,12 @@ $hash = (Get-FileHash -LiteralPath $copy.FullName -Algorithm SHA256).Hash.ToLowe
     'UNSIGNED TEST BUILD. Use only in an isolated Windows environment.'
     'Do not use with real accounts or as an upgrade. Runtime data may be shared with Cockpit Tools.'
     "Base version: $version"
-    "Source: $env:GITHUB_REPOSITORY@$env:GITHUB_SHA"
+    "Official: $($build.baseline)@$($build.upstream)"
+    "Preview: $($build.version)"
+    "Source: $env:GITHUB_REPOSITORY@$($build.commit)"
     "Run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
     "Target: $env:WINDOWS_TARGET"
+    $rollback
     'Verified: silent NSIS installation, AMD64 app and CLI hashes. App not launched.'
     "SHA-256: $hash"
 ) | Tee-Object -FilePath (Join-Path $out.FullName 'BUILD.txt') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

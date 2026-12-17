@@ -8,17 +8,54 @@ on:
       - 'docs/**'
       - '**/*.md'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      feature:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      upstream:
+        required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
+
+env:
+  FEATURE_SHA: ${{ inputs.feature || github.sha }}
+  OFFICIAL_TAG: ${{ inputs.tag }}
+  OFFICIAL_SHA: ${{ inputs.upstream }}
 
 concurrency:
-  group: inspection-windows-${{ github.ref }}
+  group: inspection-embedded-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  regressions:
+    if: github.repository == 'MengKaiTao88/cockpit-tools' && (github.ref == 'refs/heads/feature/codex-auto-inspection' || (github.ref == 'refs/heads/main' && inputs.feature != ''))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.FEATURE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22
+          cache: npm
+      - run: node .github/inspection/upstream.cjs
+      - run: npm ci --no-audit --no-fund --prefer-offline
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:release
+        if: success() || failure()
   preview:
-    if: github.repository == 'MengKaiTao88/cockpit-tools' && github.ref == 'refs/heads/feature/codex-auto-inspection'
+    needs: regressions
     runs-on: windows-latest
     timeout-minutes: 115
     env:
@@ -27,11 +64,15 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          ref: ${{ env.FEATURE_SHA }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
+      - name: Verify tag and stage disposable merge
+        run: node .github/inspection/upstream.cjs
       - name: Select stable Rust for x64 MSVC
         run: |
           rustup default stable
@@ -46,11 +87,19 @@ jobs:
       - name: Install locked frontend dependencies
         run: npm ci --no-audit --no-fund --prefer-offline
       - name: Test updater handling with simulated responses
-        run: node --experimental-strip-types --test .github/inspection/payload.test.cjs scripts/release/verify_published_updater_manifests.test.cjs src/utils/updaterRetry.test.ts
+        run: node --experimental-strip-types --test .github/inspection/payload.test.cjs .github/inspection/upstream.test.cjs scripts/release/verify_published_updater_manifests.test.cjs src/utils/updaterRetry.test.ts
+      - name: Exercise desktop entries with mock services and isolated Chrome
+        run: node .github/inspection/ui.cjs
       - name: Type-check and build production frontend
         run: npm run build
       - name: Build CLI and unsigned NSIS preview
         run: node scripts/tauri.cjs build --ci --target "$env:WINDOWS_TARGET" --bundles nsis --config .github/inspection/preview.conf.json
+      - name: Exercise the native adapter on an ephemeral mock port
+        run: cargo test --locked --release --target "$env:WINDOWS_TARGET" --package cockpit-tools --lib inspection::tests:: -- --test-threads=1
+      - name: Locate previous verified preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.github/inspection/previous.ps1
       - name: Install on disposable runner and verify payload
         timeout-minutes: 6
         run: ./.github/inspection/verify-install.ps1
