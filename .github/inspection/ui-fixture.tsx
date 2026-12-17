@@ -124,6 +124,10 @@ async function exercise() {
   await click('停止全部自动接码');
   await click('确认执行');
   check(has('助手已确认停止') && smsWrites.length === 2 && smsWrites[1].kind === 'stopSms', 'stop once');
+  await click('接码设置');
+  check(!has('接码平台配置') && !find('保存限额') && find('接码设置').ariaExpanded === 'false', 'collapse settings');
+  await click('接码设置');
+  check(has('单号 ¥0.35') && find('接码设置').ariaExpanded === 'true', 'reopen settings');
   await click('任务详情');
   check(has('等待短信超时') && has('模拟任务平台') && has('未运行') && has('订单取消失败')
     && !has('接码平台配置'), 'task detail');
@@ -131,7 +135,7 @@ async function exercise() {
   await click('‹ 返回登录任务');
   check(!find('接码设置') && has('本机后台只读'), 'read-only list');
   await click('任务详情');
-  check(!find('接码设置') && smsReads === 2 && smsWrites.length === 2, 'read-only detail');
+  check(!find('接码设置') && smsReads === 3 && smsWrites.length === 2, 'read-only detail');
   readOnly = false;
   await click('收起面板');
   offline = true;

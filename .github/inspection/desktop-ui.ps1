@@ -34,7 +34,11 @@ function Select-Button([string]$Name, [string]$Pattern) {
     if ($control.TryGetCurrentPattern([InvokePattern]::Pattern, [ref]$action)) {
         $action.Invoke()
     } elseif ($control.TryGetCurrentPattern([ExpandCollapsePattern]::Pattern, [ref]$action)) {
-        $action.Expand()
+        if ($action.Current.ExpandCollapseState -eq [ExpandCollapseState]::Expanded) {
+            $action.Collapse()
+        } else {
+            $action.Expand()
+        }
     } elseif ($control.TryGetCurrentPattern([TogglePattern]::Pattern, [ref]$action)) {
         $action.Toggle()
     } else {
@@ -168,6 +172,7 @@ try {
         Select-Button 'SMS settings' '^接码设置$'
         Assert-Text 'masked settings' @('自定义平台', '数量不限', '0\.45')
         Select-Button 'close SMS settings' '^接码设置$'
+        Wait-Control 'SMS settings collapsed' { !(Find-NamedControl Button '^保存限额$') } | Out-Null
     }
     Select-Button 'details' '^任务详情$'
     Assert-Text 'SMS report' @('发送请求已受理', '等待短信超时', '送达情况未知')
