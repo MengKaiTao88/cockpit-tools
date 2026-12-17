@@ -23,7 +23,7 @@ window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
   })) };
   if (cmd === 'codex_pelican_artifact') return { html: '<svg onload="alert(1)"><script>CANARY_SECRET</script><image href="https://example.invalid"/><circle r="4" fill="url(https://example.invalid)"/></svg>' };
   if (cmd !== 'codex_inspection') throw Error('unexpected command');
-  if (args.query.kind === 'save') writes++;
+  if (['save','configure','check','retryImport'].includes(args.query.kind)) writes++;
   if (offline) throw 'offline';
   reads++;
   if (args.query.kind === 'jobs') return { jobs: [job], page: 1, pages: 1 };
@@ -37,7 +37,7 @@ function Fixture() {
     <input value="保留筛选" readOnly />
     <AddMenu title="添加账号" add={() => added++} jobs={() => change('jobs')} />
     <InspectionActions title="账号测智" measure={() => native++} open={open} toggle={() => change(open ? null : 'quality')} />
-    <InspectionPanel accounts={accounts} selected={selected} view={view} change={change} />
+    <InspectionPanel authorize={() => {}} accounts={accounts} selected={selected} view={view} change={change} />
   </>;
 }
 const wait = () => new Promise(resolve => setTimeout(resolve, 32));
@@ -93,6 +93,32 @@ async function exercise() {
     const panel = document.querySelector('section');
     check(panel.scrollWidth <= panel.clientWidth + 1 && find('自动巡检') && find('添加账号 / 登录任务'), 'overflow');
   }
+  await click('收起面板');
+  const record=pool.quality.records[0];
+  pool.quality.inspection={version:'v2',targets:2,initialized:true,provider:'mock.invalid / sample',
+    policy:{mode:'both',vision:true,threshold:6,isolate:false,restore:false,confirmMinutes:2,
+      recoveryMinutes:10,maxRetests:2,degradeThreshold:2,recoverThreshold:2,questionTimeoutSeconds:45}};
+  record.canCheck=true;
+  round.runId='round1';round.basis='demo';
+  round.visual={reason:'scored',score:7,parts:[3,1,1,2],findings:['wheel_missing'],source:'mock.invalid / sample'};
+  pool.auth.records[0].ticket='test';
+
+  await click('自动巡检');
+  await click('设置');
+  check(has('2 个账号') && has('8 次检测') && has('2 次视觉评分') && find('保存设置').disabled,'estimate');
+  await click('设置');
+  await click('绘图');
+  check(has('7/10') && has('缺少车轮') && has('mock.invalid'),'visual results');
+  await click('复测');
+  check(!writes,'canceled check');
+  await click('取消');
+  await click('复测');
+  await click('确认执行');
+  check(writes===1,'single check');
+  await click('掉线巡检');
+  await click('仅重试导入');
+  await click('确认执行');
+  check(writes===2,'retry only import');
   document.body.dataset.test = 'passed';
 }
 exercise().catch(e => { document.body.dataset.test = 'failed'; document.body.dataset.step = e.message; });

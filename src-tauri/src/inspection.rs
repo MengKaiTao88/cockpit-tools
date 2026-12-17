@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use std::time::Duration;
 use uuid::Uuid;
 
+mod projection;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +25,30 @@ pub enum Query {
     Detail {
         id: Uuid,
     },
+    Configure {
+        version: String,
+        edit: Edit,
+        enabled: bool,
+        confirmed: bool,
+        policy: InspectionPolicy,
+    },
+    Check {
+        version: String,
+        account: String,
+        previous: Option<Uuid>,
+        confirmed: bool,
+    },
+    RetryImport {
+        version: String,
+        account: String,
+        ticket: String,
+        confirmed: bool,
+    },
+    Image {
+        account: String,
+        #[serde(rename = "runId")]
+        run_id: Uuid,
+    },
     Save {
         original: Value,
         edit: Edit,
@@ -40,6 +65,36 @@ pub struct Edit {
     interval_minutes: u16,
     concurrency: u8,
     bank_mode: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InspectionPolicy {
+    mode: String,
+    vision: bool,
+    isolate: bool,
+    restore: bool,
+    threshold: u8,
+    max_retests: u8,
+    confirm_minutes: u16,
+    degrade_threshold: u8,
+    recover_threshold: u8,
+    recovery_minutes: u16,
+    question_timeout_seconds: u16,
+}
+impl InspectionPolicy {
+    fn valid(&self) -> bool {
+        matches!(self.mode.as_str(), "objective" | "drawing" | "both")
+            && (1..=10).contains(&self.threshold)
+            && (1..=10).contains(&self.max_retests)
+            && (1..=1440).contains(&self.confirm_minutes)
+            && (2..=20).contains(&self.degrade_threshold)
+            && (2..=20).contains(&self.recover_threshold)
+            && (1..=1440).contains(&self.recovery_minutes)
+            && (10..=1800).contains(&self.question_timeout_seconds)
+            && !(self.mode == "objective" && self.vision)
+            && !(self.isolate && (self.mode == "drawing" || (self.mode == "both" && !self.vision)))
+    }
 }
 
 fn code<'a>(field: &'a Value, choices: &str) -> &'a str {
@@ -94,6 +149,9 @@ fn job_view(job: &Value, detail: bool) -> Result<Value> {
             _ => "暂无接码记录",
         };
         safe["sms"] = json!(sms);
+        safe["smsAt"] = json!(time(&job["smsUpdatedAt"]));
+        safe["attempt"] = json!(job["attempt"].as_u64());
+        safe["accepted"] = json!(job["smsSendAccepted"] == true);
         safe["delivery"] = json!(if matches!(status, "submitting" | "submitted") {
             "助手已读取"
         } else {
@@ -122,9 +180,14 @@ fn model(v: &Value) -> &str {
 }
 const EFFORT: &str = "low medium high xhigh max";
 const BANK: &str = "builtin combined custom";
-const REASONS: &str = "correct wrong_answer format_error matcher_error request_failed invalid_answer auth_required quota access_denied upstream_error network_error timeout incomplete cancelled model_mismatch model_capacity rate_limit stale_result manual_pause manual_removed policy_changed";
+const REASONS: &str = "correct wrong_answer format_error matcher_error request_failed invalid_answer auth_required quota access_denied upstream_error network_error timeout incomplete cancelled model_mismatch model_capacity rate_limit stale_result manual_pause manual_removed policy_changed no_objective account_unavailable unsupported_account unsupported_storage unsupported_pool_proxy";
 fn round(v: &Value) -> Value {
-    json!({"at":time(&v["at"]), "model":model(&v["model"]), "effort":code(&v["effort"],EFFORT),
+    json!({"runId":projection::uuid(&v["runId"]),"parent":projection::uuid(&v["parent"]),
+        "basis":projection::digest(&v["basis"]),"trigger":code(&v["trigger"],"scheduled manual retest"),
+        "bank":code(&v["bank"],BANK),"mode":code(&v["mode"],"objective both drawing"),
+        "startedAt":time(&v["startedAt"]),"plannedAt":time(&v["plannedAt"]),
+        "action":code(&v["action"],"isolate restore isolate_pending restore_pending"),
+        "visual":projection::visual(&v["visual"]), "at":time(&v["at"]), "model":model(&v["model"]), "effort":code(&v["effort"],EFFORT),
         "result":code(&v["result"],"passed failed ungraded"), "reason":code(&v["reason"],REASONS),
         "plannedCount":v["plannedCount"].as_u64(), "passedCount":v["passedCount"].as_u64(), "completedCount":v["completedCount"].as_u64()})
 }
@@ -141,7 +204,9 @@ fn quality_record(row: &Value) -> Result<Value> {
     let history = row["history"].as_array().ok_or(INCOMPATIBLE)?;
     Ok(
         json!({"id":account_key(row)?, "phase":code(&row["phase"],"active isolated confirming restore_pending remove_pending manual_pause manual_removed deleted review"),
-        "reason":code(&row["reason"],REASONS), "failStreak":row["failStreak"].as_u64().unwrap_or_default(),
+        "lastRunId":projection::uuid(&row["lastRunId"]), "canCheck":row["canCheck"]==true,
+        "inspectionStatus":code(&row["inspectionStatus"],"retest suggested isolated recovered review observing ungraded"),
+        "passStreak":row["passStreak"].as_u64(),"reason":code(&row["reason"],REASONS), "failStreak":row["failStreak"].as_u64().unwrap_or_default(),
         "lastCheckedAt":time(&row["lastCheckedAt"]), "nextDueAt":time(&row["nextDueAt"]),
         "checking":row["checking"]==true, "queued":row["queued"]==true, "scheduled":row["scheduled"]==true,
         "history":history.iter().rev().take(12).rev().map(round).collect::<Vec<_>>() }),
@@ -151,6 +216,9 @@ fn quality_record(row: &Value) -> Result<Value> {
 fn auth_record(row: &Value) -> Result<Value> {
     Ok(
         json!({"id":account_key(row)?, "observedAt":time(&row["observedAt"]),
+        "attempts":row["attempts"].as_u64(),"nextRetryAt":time(&row["nextRetryAt"]),
+        "recoveredAt":time(&row["recoveredAt"]),"ticket":projection::digest(&row["ticket"]),
+        "canAuthorize":row["canAuthorize"]==true,"jobStatus":code(&row["jobStatus"],"completed failed canceled"),
         "jobId":row["jobId"].as_str().and_then(|id|Uuid::parse_str(id).ok()),
         "stage":code(&row["stage"],"dispatching running waiting syncing cooldown exhausted deferred recovered healthy failed blocked unmanaged import_error paused not_in_pool waiting_pool waiting_connection"),
         "reason":code(&row["reason"],"upstream_unauthorized refresh_token_expired refresh_token_reused refresh_token_revoked token_expired token_revoked token_invalidated invalid_token invalid_grant authentication_error login_required reauthentication_required account_disabled")}),
@@ -192,9 +260,12 @@ fn pool_view(pool: &Value) -> Result<Value> {
         return Err(INCOMPATIBLE);
     }
     quality["settings"] = settings;
+    quality["inspection"] = json!(projection::extension(&q["inspection"]));
+    let mut auth = monitor(&pool["authMonitor"], auth_record)?;
+    auth["maxAttempts"] = json!(pool["authMonitor"]["settings"]["maxAttempts"].as_u64());
     Ok(
         json!({"connected":pool["connected"].as_bool().ok_or(INCOMPATIBLE)?,
-        "quality":quality, "auth":monitor(&pool["authMonitor"],auth_record)?}),
+        "quality":quality, "auth":auth}),
     )
 }
 
@@ -234,7 +305,9 @@ fn save_body(
 async fn read(request: RequestBuilder, limit: usize) -> Result<Value> {
     let mut response = request.send().await.map_err(|_| OFFLINE)?;
     if !response.status().is_success() {
-        return Err(if response.status().is_client_error() {
+        return Err(if response.status().as_u16() == 409 {
+            "changed"
+        } else if response.status().is_client_error() {
             INCOMPATIBLE
         } else {
             OFFLINE
@@ -297,6 +370,84 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
             }
             Ok(detail)
         }
+        Query::Image { account, run_id } => {
+            let pool = get("/api/pool").await?;
+            let row = projection::account(&pool, "qualityMonitor", &account)?;
+            if !row["history"].as_array().is_some_and(|v| {
+                v.iter().any(|r| {
+                    projection::uuid(&r["runId"]) == Some(run_id) && r["visual"]["hasImage"] == true
+                })
+            }) {
+                return Err("changed");
+            }
+            let body = json!({"type":"image","accountId":row["accountId"],"runId":run_id});
+            projection::png(
+                &read(
+                    client
+                        .post(format!("{origin}/api/inspection"))
+                        .header(header, token)
+                        .json(&body),
+                    360000,
+                )
+                .await?,
+            )
+        }
+        action @ (Query::Check { .. } | Query::Configure { .. } | Query::RetryImport { .. }) => {
+            static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+            let _guard = WRITE.try_lock().map_err(|_| "changed")?;
+            let pool = get("/api/pool").await?;
+            let view = pool_view(&pool)?;
+            let ext = &view["quality"]["inspection"];
+            let body = match action {
+                Query::Configure {
+                    version,
+                    edit,
+                    enabled,
+                    policy,
+                    confirmed: true,
+                } if ext["version"] == version
+                    && policy.valid()
+                    && (!policy.vision || ext["provider"].is_string()) =>
+                {
+                    save_body(&view, &view["quality"]["settings"], &edit, enabled, true)?;
+                    json!({"type":"configure","settings":edit,"enabled":enabled,"version":version,"confirmed":true,"policy":policy})
+                }
+                Query::Check {
+                    version,
+                    account,
+                    previous,
+                    confirmed: true,
+                } if ext["version"] == version => {
+                    let row = projection::account(&pool, "qualityMonitor", &account)?;
+                    if row["canCheck"] != true || projection::uuid(&row["lastRunId"]) != previous {
+                        return Err("changed");
+                    }
+                    json!({"type":"check","version":version,"confirmed":true,"accountId":row["accountId"],"previous":previous})
+                }
+                Query::RetryImport {
+                    version,
+                    account,
+                    ticket,
+                    confirmed: true,
+                } if ext["version"] == version => {
+                    let row = projection::account(&pool, "authMonitor", &account)?;
+                    if projection::digest(&row["ticket"]) != Some(ticket.as_str()) {
+                        return Err("changed");
+                    }
+                    json!({"type":"retryImport","version":version,"confirmed":true,"accountId":row["accountId"],"ticket":ticket})
+                }
+                _ => return Err("changed"),
+            };
+            let reply = read(
+                client
+                    .post(format!("{origin}/api/inspection"))
+                    .header(header, token)
+                    .json(&body),
+                16 * 1024 * 1024,
+            )
+            .await?;
+            pool_view(&reply)
+        }
         Query::Save {
             original,
             edit,
@@ -306,7 +457,9 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
             static SAVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             let _guard = SAVE.try_lock().map_err(|_| "changed")?;
             let view = pool_view(&get("/api/pool").await?)?;
-            if original["enabled"] != view["quality"]["enabled"] {
+            if !view["quality"]["inspection"].is_null()
+                || original["enabled"] != view["quality"]["enabled"]
+            {
                 return Err("changed");
             }
             let body = save_body(&view, &original["settings"], &edit, enabled, confirmed)?;

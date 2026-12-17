@@ -50,6 +50,8 @@ jobs:
           cache: npm
       - run: node .github/inspection/upstream.cjs
       - run: npm ci --no-audit --no-fund --prefer-offline
+      - run: npm ci --prefix scripts/inspection --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/inspection/*.test.mjs
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:release
@@ -73,6 +75,11 @@ jobs:
           node-version: 22
       - name: Verify tag and stage disposable merge
         run: node .github/inspection/upstream.cjs
+      - name: Exercise isolated helper restarts and synthetic recovery
+        run: |
+          npm ci --prefix scripts/inspection --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'Helper setup failed' }
+          node --test scripts/inspection/*.test.mjs
       - run: rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
@@ -154,6 +161,8 @@ jobs:
           sparse-checkout: |
             .github/inspection
             scripts/release
+            scripts/inspection
+            docs/inspection
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: inspection-stage
@@ -166,6 +175,16 @@ jobs:
       - name: Install on disposable runner and verify payload
         timeout-minutes: 6
         run: ./.github/inspection/verify-install.ps1
+      - name: Upload standalone helper extension for isolated testing
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: inspection-helper-preview-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            scripts/inspection/package*.json
+            scripts/inspection/*.mjs
+            docs/inspection/helper.md
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload verified test installer only
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

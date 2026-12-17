@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { Job, Jobs, Pool, Query } from './inspection';
 
-export function request<T extends Pool | Jobs | Job>(query: Query) {
+export function request<T extends Pool | Jobs | Job | { png: string } = Pool | Jobs | Job>(query: Query) {
   return invoke<T>('codex_inspection', { query });
 }
 

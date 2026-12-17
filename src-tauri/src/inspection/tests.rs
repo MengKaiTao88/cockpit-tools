@@ -121,3 +121,33 @@ fn starting_requires_consent_and_defaults_to_observation() {
             .is_none()
     );
 }
+
+#[test]
+fn extended_policy_and_visual_results_are_projected_without_raw_fields() {
+    let mut pool = fixture();
+    let version = "a".repeat(64);
+    pool["qualityMonitor"]["inspection"] = json!({"schema":2,"version":version,"initialized":true,
+        "targets":1,"provider":"mock.invalid / test","policy":{"mode":"both","vision":true,
+        "threshold":6,"isolate":false,"restore":false,"confirmMinutes":5,"maxRetests":2,
+        "degradeThreshold":2,"recoverThreshold":3,"recoveryMinutes":30,"questionTimeoutSeconds":120}});
+    let row = &mut pool["qualityMonitor"]["records"][0];
+    row["history"] = json!([{"runId":ID,"basis":version,"visual":{"reason":"scored","parts":[2,3,1,2],"score":8,
+        "findings":["wheel_missing"],"source":"mock.invalid / test","raw":"CANARY"}}]);
+    let view = pool_view(&pool).unwrap();
+    assert_eq!(view["quality"]["inspection"]["policy"]["mode"], "both");
+    assert_eq!(
+        view["quality"]["records"][0]["history"][0]["visual"]["score"],
+        8
+    );
+    assert!(!view.to_string().contains("CANARY"));
+    pool["qualityMonitor"]["records"][0]["history"][0]["visual"]["score"] = json!(9);
+    assert!(
+        pool_view(&pool).unwrap()["quality"]["records"][0]["history"][0]["visual"]["score"]
+            .is_null()
+    );
+    assert!(projection::png(&json!({"png":"CANARY"})).is_err());
+    assert!(serde_json::from_value::<Query>(
+        json!({"kind":"check","account":"abc","version":version,"confirmed":true,"url":"CANARY"})
+    )
+    .is_err());
+}

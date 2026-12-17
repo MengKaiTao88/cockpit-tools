@@ -825,7 +825,10 @@ export function CodexAccountsOverviewPanel(
           ) : <div className="inspection-line account-selection-toolbar">{inspectionActions}</div>}
 
           <InspectionPanel view={props.active ? inspection : null} change={setInspection}
-            accounts={accounts} selected={selected} />
+            accounts={accounts} selected={selected} authorize={id => {
+              const account = accounts.find(item => item.id === id);
+              if (account) openCodexAddModal("tempLogin", account);
+            }} />
           {loading && overviewAccounts.length === 0 ? (
             <div className="loading-container">
               <RefreshCw size={24} className="loading-spinner" />

@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { conclusion, latestResult, phaseLabel, type Pool, type Job, type Jobs } from './inspection';
+import { Evidence, score } from './Evidence';
+import { ConfirmAction } from './ConfirmAction';
+import { estimate } from './PolicyFields';
 import { Drawings } from './Drawings';
 
 export const time = (at: number | null) => at ? new Date(at).toLocaleString() : '暂无';
 
 const stages: Record<string, string> = {
   dispatching: '任务创建中', running: '任务处理中', waiting: '等待本人验证', syncing: '导入待确认',
-  cooldown: '冷却中', deferred: '等待重试', exhausted: '重试次数已用完', recovered: '已恢复',
+  cooldown: '冷却中', deferred: '等待重试', exhausted: '重试次数已用完', recovered: '授权已恢复',
   healthy: '最近请求成功', failed: '登录未完成', blocked: '授权待确认', unmanaged: '未匹配任务',
   import_error: '导入未确认', paused: '已手动暂停', not_in_pool: '已移出号池',
   waiting_connection: '等待服务连接', waiting_pool: '等待自动入池',
@@ -30,7 +33,13 @@ export function JobDetails({ job }: { job: Job }) {
   return <article>
     <strong>{job.label} · {jobs[job.status] ?? '待确认'}</strong>
     <p>发起时间 {time(job.started)}　最后活动 {time(job.updated)}</p>
+    {job.attempt != null && <p>第 {job.attempt} 次尝试</p>}
+    <p>{job.status === 'completed' ? '登录已完成，导入与成员状态请在掉线巡检核对。'
+      : ['password', 'email_otp', 'mfa_otp', 'totp_setup_otp', 'phone', 'phone_otp', 'reauth_required'].includes(job.status)
+        ? '请在原登录流程中亲自完成验证。' : ['failed', 'canceled'].includes(job.status) ? '任务已停止，请核对后再操作。' : '等待任务更新。'}</p>
     <h4>接码管理</h4>
+    {job.accepted && <p>发送请求已受理</p>}
+    {job.smsAt && <p>状态时间 {time(job.smsAt)}</p>}
     <p>{job.sms} · {job.delivery}</p>
     {job.issue && <p role="alert">{job.issue}</p>}
   </article>;
@@ -52,17 +61,35 @@ export function JobList({ data, page, detail }: { data: Jobs; page: (n: number) 
   </>;
 }
 
-export function AuthRecords({ rows, detail, label }: {
+export function AuthRecords({ rows, detail, label, pool, refresh, authorize }: {
+  pool: Pool; refresh: () => void; authorize: (id: string) => void;
   rows: Pool['auth']['records']; detail: (id: string) => void; label: (id: string) => string;
 }) {
   return <>{rows.map(row => <article className="inspection-row" key={row.id}>
     <strong>{label(row.id)}</strong><span>{stages[row.stage] ?? '状态待确认'}</span>
     <span>上次异常 {time(row.observedAt)} · {reasons[row.reason] ?? '原因待确认'}</span>
-    {row.jobId && <button type="button" onClick={() => detail(row.jobId!)}>查看任务</button>}
+    <div className="inspection-line">
+      {row.jobId && <button type="button" onClick={() => detail(row.jobId!)}>查看任务</button>}
+      {row.canAuthorize && !row.jobId && pool.connected &&
+        <button type="button" onClick={() => authorize(row.id)}>本人重新授权</button>}
+      {row.ticket && pool.quality.inspection && <ConfirmAction key={row.ticket} label="仅重试导入"
+        message="只核对并重新交接本任务，不重新登录。" refresh={refresh}
+        query={{ kind: 'retryImport', version: pool.quality.inspection.version, confirmed: true, account: row.id, ticket: row.ticket }} />}
+    </div>
+    <div className="inspection-line inspection-wide">
+      {row.jobStatus === 'completed' && <span>登录已完成</span>}
+      {row.attempts != null && <span>已尝试 {row.attempts} 次
+        {pool.auth.maxAttempts ? '，剩余 ' + Math.max(0, pool.auth.maxAttempts - row.attempts) + ' 次' : '，未设置次数上限'}</span>}
+      {row.nextRetryAt && <span>冷却至 {time(row.nextRetryAt)}</span>}
+      {row.recoveredAt && <span>授权核对 {time(row.recoveredAt)}，成员状态以账号池为准</span>}
+      {pool.quality.records.some(r => r.id === row.id && ['isolated', 'confirming'].includes(r.phase)) && <span>质量隔离仍有效</span>}
+      {row.stage === 'waiting' && <span>请返回原登录流程完成验证</span>}
+    </div>
   </article>)}</>;
 }
 
-export function QualityRecords({ rows, label }: {
+export function QualityRecords({ rows, label, quality, refresh }: {
+  quality: Pool['quality']; refresh: () => void;
   rows: Pool['quality']['records']; label: (id: string) => string;
 }) {
   const [expanded, setExpanded] = useState<{ id: string; drawings: boolean }>();
@@ -72,23 +99,43 @@ export function QualityRecords({ rows, label }: {
   return <>{rows.map(row => {
     const history = [...row.history].reverse();
     const latest = history[0];
+    const ext = quality.inspection;
+    const s = quality.settings;
+    const states: Record<string, string> = { suggested: '建议隔离', review: '待人工核对',
+      recovered: '已恢复', retest: '待复测', ungraded: '证据不足' };
     return <article key={row.id}>
       <div className="inspection-row">
         <strong>{label(row.id)}</strong>
-        <span>{phaseLabel(row.phase, row.failStreak, latest)} · {latestResult(row)}</span>
+        <span>{phaseLabel(row.phase, row.failStreak, latest)} · {latestResult(row)}
+          {latest?.visual && ' · 视觉 ' + score(latest.visual)}
+          {row.inspectionStatus && states[row.inspectionStatus] && ' · ' + states[row.inspectionStatus]}
+          {row.failStreak > 0 && ' · 连续异常 ' + row.failStreak}
+          {!!row.passStreak && ' · 连续通过 ' + row.passStreak}</span>
         <span>上次 {time(row.lastCheckedAt)}{row.scheduled && ' · 计划 ' + time(row.nextDueAt)}</span>
         <div className="inspection-line">
+          {ext && row.canCheck && !row.checking && !row.queued &&
+            <ConfirmAction key={ext.version + row.lastRunId} label={latest ? '复测' : '立即检测'} refresh={refresh}
+              message={label(row.id) + ' · ' + s.model + ' / ' + s.effort + ' · ' +
+                estimate(ext.policy, s.bankMode, s.customCount, 1) + (ext.policy.vision ? ' 题图将发往 ' + ext.provider : '')}
+              query={{ kind: 'check', version: ext.version, account: row.id, previous: row.lastRunId ?? null, confirmed: true }} />}
           <button type="button" aria-expanded={expanded?.id === row.id && !expanded.drawings}
             onClick={() => toggle(row.id, false)}>记录</button>
           <button type="button" aria-expanded={expanded?.id === row.id && expanded.drawings}
             onClick={() => toggle(row.id, true)}>绘图</button>
         </div>
       </div>
-      {expanded?.id === row.id && (expanded.drawings ? <Drawings id={row.id} /> :
+      {expanded?.id === row.id && (expanded.drawings ? <><Evidence id={row.id} history={history} /><Drawings id={row.id} /></> :
         <section>
           <strong>近期客观题记录 · 助手规则判分</strong>
           {!history.length && <p>暂无记录</p>}
-          {history.map((round, i) => <p key={i}>{time(round.at)} · {round.model} / {round.effort} · {conclusion(round)}</p>)}
+          {history.map((round, i) => <p key={i}>{time(round.at)} · {round.model} / {round.effort} · {conclusion(round)}
+            {round.basis && <> · {round.trigger === 'manual' ? '手动' : round.parent ? '独立复测' : '定时'}
+              {' · '}{round.runId?.slice(0, 8)}{round.parent && ' ← ' + round.parent.slice(0, 8)}
+              {' · '}有效 {round.completedCount}/{round.plannedCount} · 通过 {round.passedCount}
+              {' · '}{round.bank} · 基线 {round.basis.slice(0, 8)}
+              {round.visual && ' · 视觉 ' + score(round.visual)}
+              {round.action === 'isolate' ? ' · 已隔离' : round.action === 'restore' ? ' · 已恢复' : ''}
+              {round.basis !== latest.basis && ' · 条件不同，不累计'}</>}</p>)}
         </section>)}
     </article>;
   })}</>;

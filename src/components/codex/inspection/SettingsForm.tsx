@@ -1,24 +1,32 @@
 import { useState } from 'react';
 import { request } from './service';
+import { PolicyFields } from './PolicyFields';
 import type { Pool } from './inspection';
 
 export function SettingsForm({ quality, done }: { quality: Pool['quality']; done: () => void }) {
   // Freeze the snapshot used to open this form. An external edit must be reloaded explicitly.
   const [original] = useState(() => ({ enabled: quality.enabled, settings: quality.settings }));
   const s = original.settings;
+  const [ext] = useState(quality.inspection);
+  const [policy, setPolicy] = useState(ext?.policy);
+  const stale = ext?.version !== quality.inspection?.version;
+
   const preserve = original.enabled || s.hasHistory;
   const [edit, setEdit] = useState({ model: s.model, effort: s.effort, bankMode: s.bankMode,
     intervalMinutes: s.intervalMinutes, concurrency: s.concurrency });
   const [enabled, setEnabled] = useState(original.enabled);
+  const mustConfirm = !!ext || enabled;
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const change = (patch: Partial<typeof edit>) => { setEdit({ ...edit, ...patch }); setConfirmed(false); };
   const save = async () => {
-    if (saving || (enabled && !confirmed)) return;
+    if (saving || stale || (mustConfirm && !confirmed)) return;
     setSaving(true);
     try {
-      await request<Pool>({ kind: 'save', original, edit, enabled, confirmed });
+      if (ext && policy) {
+        await request<Pool>({ kind: 'configure', version: ext.version, edit, enabled, confirmed, policy });
+      } else await request<Pool>({ kind: 'save', original, edit, enabled, confirmed });
       done();
     } catch (e) {
       setError(e === 'changed' ? '后台正在执行或设置已变更，请关闭设置后重新打开。'
@@ -45,17 +53,20 @@ export function SettingsForm({ quality, done }: { quality: Pool['quality']; done
     </fieldset>
     <label><input type="checkbox" checked={enabled} disabled={saving}
       onChange={e => { setEnabled(e.target.checked); setConfirmed(false); }} /> 启用定时智力巡检</label>
-    {enabled && <>
-      <div>{preserve && s.actionEnabled
+    {ext && policy && <PolicyFields ext={ext} policy={policy} settings={s} bank={edit.bankMode}
+      change={value => { setPolicy(value); setConfirmed(false); }} />}
+    {stale && <span role="alert">后台设置或范围已变更，请关闭设置后重新核对。</span>}
+    {mustConfirm && <>
+      {!ext && <div>{preserve && s.actionEnabled
         ? '保留已有自动处置策略，连续异常阈值为 ' + s.degradeThreshold + '，可能改变账号池成员。'
         : '仅监测，不自动移出或恢复账号。'}
         {preserve && s.errorPolicy === 'fail' && ' 原有策略将请求异常计为未通过。'}
-        更改模型或题库会重置后台统计基线。</div>
+        更改模型或题库会重置后台统计基线。</div>}
       <label><input type="checkbox" checked={confirmed} disabled={saving}
-        onChange={e => setConfirmed(e.target.checked)} /> 我了解保存后可能立即检测，消耗模型额度</label>
+        onChange={e => setConfirmed(e.target.checked)} /> 我确认以上范围和策略，启用后可能立即检测并消耗模型额度</label>
     </>}
     {error && <span role="alert">{error}</span>}
-    <div><button className="btn btn-primary" disabled={saving || quality.running || (enabled && !confirmed)}>
+    <div><button className="btn btn-primary" disabled={saving || stale || quality.running || (mustConfirm && !confirmed)}>
       {saving ? '保存中…' : quality.running ? '请等待当前轮次完成' : '保存设置'}
     </button></div>
   </form>;

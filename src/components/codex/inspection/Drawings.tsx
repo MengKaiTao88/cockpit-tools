@@ -65,7 +65,7 @@ export function Drawings({ id }: { id: string }) {
   }, [id]);
   return <section>
     <strong>鹈鹕绘图 · 原生账号测智</strong>
-    <p>仅展示静态图形。视觉评分未配置，绘图不参与自动处置。</p>
+    <p>仅展示静态图形。原生历史图不参与本轮自动评分或处置。</p>
     {error ? '绘图记录读取失败，未判分' : !rows ? '读取中…' : !rows.length
       ? '最近 20 批测智中没有该账号的默认鹈鹕题。'
       : <div className="inspection-drawings">{rows.map((row, i) =>

@@ -1,8 +1,10 @@
 import { useRef } from 'react';
+import i18n from 'i18next';
 import { ListChecks, Play, Plus, ScanLine, UserPlus } from 'lucide-react';
 import './inspection.css';
 
 export function AddMenu({ title, add, jobs }: { title: string; add: () => void; jobs: () => void }) {
+  const jobsTitle = i18n.t('codex.inspection.jobs', '登录任务') || '登录任务';
   const menu = useRef<HTMLDivElement>(null);
   const choose = (action: () => void) => {
     menu.current?.hidePopover();
@@ -10,7 +12,7 @@ export function AddMenu({ title, add, jobs }: { title: string; add: () => void; 
   };
   return <>
     <button data-guide-add type="button" className="btn btn-primary icon-only"
-      title={title + ' / 登录任务'} aria-label={title + ' / 登录任务'} popoverTarget="codex-add-options"
+      title={title + ' / ' + jobsTitle} aria-label={title + ' / ' + jobsTitle} popoverTarget="codex-add-options"
       onClick={event => {
         if (!menu.current) return;
         const rect = event.currentTarget.getBoundingClientRect();
@@ -21,7 +23,7 @@ export function AddMenu({ title, add, jobs }: { title: string; add: () => void; 
     </button>
     <div id="codex-add-options" ref={menu} popover="auto" className="inspection-menu">
       <button type="button" onClick={() => choose(add)}><UserPlus size={15} />{title}</button>
-      <button type="button" onClick={() => choose(jobs)}><ListChecks size={15} />登录任务</button>
+      <button type="button" onClick={() => choose(jobs)}><ListChecks size={15} />{jobsTitle}</button>
     </div>
   </>;
 }
@@ -29,13 +31,14 @@ export function AddMenu({ title, add, jobs }: { title: string; add: () => void; 
 export function InspectionActions({ open, toggle, measure, title }: {
   open: boolean; toggle: () => void; measure: () => void; title: string;
 }) {
+  const inspectionTitle = i18n.t('codex.inspection.title', '自动巡检') || '自动巡检';
   return <>
     <button type="button" className="btn btn-secondary" onClick={measure}>
       <Play size={14} /><span>{title}</span>
     </button>
     <button type="button" aria-expanded={open} aria-controls="codex-inspection"
-      className="btn btn-secondary inspection-trigger" onClick={toggle} title="自动巡检">
-      <ScanLine size={15} /><span>自动巡检</span>
+      className="btn btn-secondary inspection-trigger" onClick={toggle} title={inspectionTitle}>
+      <ScanLine size={15} /><span>{inspectionTitle}</span>
     </button>
   </>;
 }

@@ -1,0 +1,10 @@
+{
+  "name": "cockpit-inspection-addon",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2"
+  }
+}

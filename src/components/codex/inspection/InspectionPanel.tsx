@@ -8,6 +8,7 @@ import build from './build.json';
 
 type Props = {
   view: View | null; change: (view: View | null) => void;
+  authorize: (id: string) => void;
   accounts: ReadonlyArray<{ id: string; email: string }>; selected: ReadonlySet<string>;
 };
 
@@ -37,7 +38,7 @@ function useAccountIndex(accounts: Props['accounts'], active: boolean) {
   return index;
 }
 
-export function InspectionPanel({ view, change, accounts, selected }: Props) {
+export function InspectionPanel({ view, change, accounts, selected, authorize }: Props) {
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<{ id: string; from: View }>();
   const [revision, refresh] = useState(0);
@@ -98,13 +99,21 @@ export function InspectionPanel({ view, change, accounts, selected }: Props) {
         {!pool.connected ? '助手与账号池连接中断，下方为已有记录。' : '上次巡检未正常完成，请在备用工作台核对。'}
         <button type="button" onClick={() => refresh(n => n + 1)}>重新连接</button>
       </div>}
+      {view === 'quality' && (!pool.quality.inspection ? <p>旧版助手仅支持原有客观题。定时绘图、视觉评分、独立复测和导入核对需要助手扩展。</p>
+        : pool.quality.inspection.needsReview ? <p role="alert">策略或评分服务已变化，新增检测与处置暂停。请核对设置。</p>
+        : !pool.quality.inspection.initialized ? <p>请在设置中确认范围并启用增强规则。当前沿用原助手策略。</p>
+        : pool.quality.inspection.scopeChanged ? <p>新成员尚未加入检测，请在设置中重新确认范围。</p> : null)}
       {view === 'quality' && settings && <SettingsForm quality={pool.quality}
         done={() => { showSettings(false); refresh(n => n + 1); }} />}
       <div className="inspection-records">
         {!monitor.records.some(match) && <p>暂无匹配的巡检记录</p>}
         {view === 'quality'
-          ? <QualityRecords rows={pool.quality.records.filter(match)} label={label} />
-          : <AuthRecords rows={pool.auth.records.filter(match)} label={label} detail={openTask} />}
+          ? <QualityRecords rows={pool.quality.records.filter(match)} label={label} quality={pool.quality} refresh={() => refresh(n => n + 1)} />
+          : <AuthRecords rows={pool.auth.records.filter(match)} label={label} detail={openTask}
+              pool={pool} refresh={() => refresh(n => n + 1)} authorize={id => {
+                const account = index.get(id);
+                if (account) authorize(account.id);
+              }} />}
       </div>
     </>}
     <footer>官方基线 {build.baseline} · 增强版 {build.version} {build.commit.slice(0, 8)} · {build.signed ? '更新状态见应用设置' : '未签名测试版，自动更新已关闭'}</footer>

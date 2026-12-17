@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { assess } from './visual.mjs';
+
+const drawing =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><circle cx="25" cy="40" r="14" fill="none" stroke="black"/><circle cx="75" cy="40" r="14"/><path d="M20 40 L60 10 L80 40 Z" fill="orange"/></svg>';
+const runId = 'mock-round';
+test('a new drawing is rasterized before opt-in vision, with reasons bound to this round', async () => {
+  let requests = 0;
+  const score = async ({ image, round, signal }) => {
+    requests++;
+    assert.equal(round, runId);
+    assert.match(image, /^iVBOR/);
+    assert.equal(signal.aborted, false);
+    return {
+      round,
+      subject: 1,
+      bicycle: 2,
+      posture: 0,
+      integrity: 1,
+      findings: ['subject_unclear', 'posture_wrong'],
+    };
+  };
+  const unconfigured = await assess(drawing, { runId });
+  assert.equal(unconfigured.reason, 'vision_off');
+  assert.ok(unconfigured.image);
+  assert.equal(requests, 0);
+  const actual = await assess(drawing, { runId, score });
+  assert.equal(requests, 1);
+  assert.equal(actual.score, 4);
+  assert.deepEqual(actual.findings, ['subject_unclear', 'posture_wrong']);
+  assert.equal(
+    (await assess(drawing, { runId, score: async () => ({ round: 'stale', score: 0 }) })).reason,
+    'invalid_score',
+  );
+});
+
+test('invalid drawings stay ungraded and never reach the provider', async () => {
+  let calls = 0;
+  for (const text of [
+    '',
+    '<svg/>',
+    drawing.replace(/<circle.*<\/svg>/, '</svg>'),
+    ...[
+      '<script/>',
+      '<image href="https://example.invalid"/>',
+      '<rect fill="url(a)"/>',
+      '<path onload="run()"/>',
+      '<foreignObject/>',
+      '<!ENTITY x "a">',
+    ].map((x) => drawing.replace('</svg>', x + '</svg>')),
+  ]) {
+    const reply = await assess(text, { runId, score: () => calls++ });
+    assert.equal(reply.score, undefined);
+  }
+  assert.equal(calls, 0);
+});
+
+test('configured vision uses the chosen protocol and never forwards account metadata', async () => {
+  const { visionProvider } = await import('./visual.mjs');
+  const config = { url: 'https://example.invalid/v1/responses', model: 'vision-demo', key: 'mock' };
+  const provider = visionProvider(config, async (url, request) => {
+    assert.equal(request.redirect, 'error');
+    assert.equal(String(url), config.url);
+    const body = JSON.parse(request.body);
+    assert.equal(body.input[0].content[1].type, 'input_image');
+    assert.doesNotMatch(request.body, /PRIVATE_FIXTURE/);
+    return Response.json({
+      status: 'completed',
+      output: [
+        {
+          content: [
+            {
+              type: 'output_text',
+              text: JSON.stringify({
+                round: runId,
+                subject: 3,
+                bicycle: 3,
+                posture: 2,
+                integrity: 2,
+                findings: ['subject_clear', 'complete'],
+              }),
+            },
+          ],
+        },
+      ],
+    });
+  });
+  assert.equal(provider.label, 'example.invalid / vision-demo');
+  assert.equal((await assess(drawing, { runId, score: provider.score, account: 'PRIVATE_FIXTURE' })).score, 10);
+  assert.equal(visionProvider({ ...config, url: 'https://user:pass@example.invalid/v1/responses' }), null);
+  assert.equal(visionProvider({ ...config, url: 'https://example.invalid/v1/responses?token=secret' }), null);
+});

@@ -1,0 +1,297 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { attach } from './monitor.mjs';
+
+const accountId = 'synthetic';
+const member = { sourceAccountId: accountId, accountId, mode: 'codex', paused: false };
+const art =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><circle cx="20" cy="35" r="10" fill="red"/></svg>';
+function assistant(saved) {
+  let now = 1000000;
+  const events = [],
+    members = [{ ...member }];
+  const auth = { state: { records: {} } };
+  const monitor = {
+    now: () => now,
+    manualQueue: new Set(),
+    activeChecks: new Map(),
+    inScheduleScope: () => true,
+    pool: { connected: true, members, allowsAutomaticMembership: () => true },
+    adapter: {
+      async inspect() {
+        return { available: true, eligible: true, generation: 'g', principal: 'p', canRemove: true, policy: 'ok' };
+      },
+      async probe(id, settings, q) {
+        events.push(q.builtin ? 'objective' : 'drawing');
+        if (!q.builtin) return { kind: 'complete', answer: art };
+        return monitor.outcome === 'timeout'
+          ? { kind: 'error', reason: 'timeout' }
+          : { kind: 'complete', answer: monitor.outcome || 'bad' };
+      },
+    },
+    state: saved || {
+      revision: 1,
+      enabled: false,
+      records: {
+        [accountId]: {
+          accountId,
+          memberId: accountId,
+          history: [],
+          phase: 'active',
+          sequence: 0,
+          failStreak: 0,
+          passStreak: 0,
+          nextDueAt: now,
+        },
+      },
+      settings: {
+        model: 'demo',
+        effort: 'high',
+        bankMode: 'builtin',
+        roundMode: 'all',
+        questions: [],
+        scheduleGroupId: 'all',
+        intervalMinutes: 60,
+        concurrency: 2,
+        historyLimit: 10,
+        scheduleType: 'interval',
+        questionTimeoutSeconds: 45,
+        actionEnabled: true,
+        errorPolicy: 'record',
+        degradeThreshold: 2,
+        recoverThreshold: 2,
+        confirmMinutes: 2,
+        recoveryMinutes: 5,
+      },
+    },
+    async save() {
+      saved = structuredClone(this.state);
+    },
+    async configure({ settings, enabled }) {
+      Object.assign(this.state.settings, settings);
+      this.state.enabled = enabled;
+      this.state.revision++;
+      await this.save();
+    },
+    async isolate(row) {
+      events.push('isolate');
+      row.owned = true;
+      row.phase = 'isolated';
+      row.policy = 'ok';
+      members.length = 0;
+      await this.save();
+    },
+    async restore(row) {
+      events.push('restore');
+      row.owned = false;
+      row.phase = 'active';
+      members.push({ ...member });
+      await this.save();
+    },
+    async runAccount() {
+      throw Error('unexpected legacy check');
+    },
+    async checkNow(id) {
+      return this.runAccount(this.state.records[id], new AbortController().signal, true);
+    },
+    tick() {},
+  };
+  const api = attach({
+    monitor,
+    auth,
+    provider: {
+      label: 'mock / vision',
+      identity: 'mock',
+      async score({ round }) {
+        events.push('score');
+        return { round, subject: 1, bicycle: 0, posture: 0, integrity: 1, findings: ['wheel_missing'] };
+      },
+    },
+    makeChallenge: () => ({}),
+    gradeChallenge: (_, o) =>
+      o.reason
+        ? { reason: o.reason, result: 'ungraded' }
+        : o.answer === 'ok'
+          ? { result: 'passed', reason: 'correct' }
+          : { result: 'failed', reason: 'wrong_answer' },
+    nextScheduledAt: (_, time) => time + 3600000,
+  });
+  const edit = {
+    mode: 'both',
+    vision: true,
+    threshold: 6,
+    maxRetests: 2,
+    isolate: false,
+    restore: false,
+    confirmMinutes: 2,
+    recoverThreshold: 2,
+    degradeThreshold: 2,
+    recoveryMinutes: 5,
+    questionTimeoutSeconds: 45,
+  };
+  const save = (changes = {}) =>
+    api.command({
+      type: 'configure',
+      confirmed: true,
+      version: api.status().version,
+      enabled: true,
+      policy: { ...edit, ...changes },
+      settings: { model: 'demo', effort: 'high', intervalMinutes: 60, concurrency: 2, bankMode: 'builtin' },
+    });
+  const tick = async () => {
+    const row = monitor.state.records[accountId];
+    if (row.nextDueAt <= now && monitor.state.enabled)
+      await monitor.runAccount(row, new AbortController().signal, false);
+  };
+  return {
+    api,
+    save,
+    tick,
+    monitor,
+    auth,
+    events,
+    members,
+    snapshot: () => saved,
+    row: monitor.state.records[accountId],
+    advance: (minutes) => {
+      now += minutes * 60000;
+    },
+  };
+}
+
+test('configured schedule binds one new image to each independent attempt, concurrent clicks coalesce', async () => {
+  const h = assistant();
+  await assert.rejects(h.api.command({ type: 'configure', confirmed: false }));
+  assert.deepEqual(h.events, []);
+  await h.save();
+  const version = h.api.status().version;
+  await Promise.allSettled([h.tick(), h.api.command({ type: 'check', accountId, version, confirmed: true })]);
+  assert.deepEqual(h.events, ['objective', 'objective', 'objective', 'drawing', 'score']);
+  assert.equal(h.row.history[0].visual.score, 2);
+  assert.match(await h.api.image(accountId, h.row.history[0].runId), /^iVBOR/);
+  assert.equal(h.row.failStreak, 1);
+  assert.equal(h.row.nextDueAt, 1120000);
+  await h.tick();
+  assert.equal(h.row.history.length, 1);
+  h.advance(2);
+  await h.tick();
+  assert.equal(h.row.history.length, 2);
+  assert.equal(h.row.history[1].parent, h.row.history[0].runId);
+  assert.notEqual(h.row.history[1].runId, h.row.history[0].runId);
+  assert.equal(h.row.inspection.status, 'suggested');
+  assert.ok(!h.events.includes('isolate'));
+});
+
+test('timeouts and a changed policy do not count; restart preserves the retry and owned recovery', async () => {
+  let h = assistant();
+  await h.save({ mode: 'objective', vision: false, isolate: true, restore: true });
+  await h.tick();
+  const first = h.row.lastRunId;
+  h = assistant(h.snapshot());
+  h.advance(2);
+  h.monitor.outcome = 'timeout';
+  await h.tick();
+  assert.equal(h.row.failStreak, 1);
+  assert.equal(h.events.includes('isolate'), false);
+  h.advance(2);
+  h.monitor.outcome = 'bad';
+  await h.tick();
+  assert.equal(h.row.history.at(-1).parent, first);
+  assert.equal(h.events.filter((e) => e === 'isolate').length, 1);
+  assert.equal(h.row.phase, 'isolated');
+  h.monitor.outcome = 'ok';
+  h.advance(5);
+  await h.tick();
+  assert.equal(h.row.phase, 'confirming');
+  assert.equal(h.events.includes('restore'), false);
+  h.auth.state.records.synthetic = { phase: 'waiting' };
+  h.advance(5);
+  await h.tick();
+  assert.equal(h.events.includes('restore'), false);
+  h.auth.state.records.synthetic.phase = 'recovered';
+  await h.tick();
+  assert.equal(h.events.filter((e) => e === 'restore').length, 1);
+  assert.equal(h.row.phase, 'active');
+  h.monitor.state.settings.model = 'changed';
+  assert.equal(h.api.status().needsReview, true);
+  const count = h.events.length;
+  h.advance(65);
+  await h.tick();
+  assert.equal(h.events.length, count);
+});
+
+test('interruption, duplicate manual requests, manual removal and changed identity cannot replay actions', async () => {
+  const h = assistant();
+  await h.save({ mode: 'objective', vision: false, isolate: true });
+  const check = { type: 'check', accountId, previous: null, version: h.api.status().version, confirmed: true };
+  await h.api.command(check);
+  await assert.rejects(h.api.command(check));
+  h.members[0].paused = true;
+  h.advance(2);
+  await h.tick();
+  assert.equal(h.events.includes('isolate'), false);
+  const saved = h.snapshot();
+  saved.records.synthetic.inspection.pending = 'interrupted';
+  const restored = assistant(saved);
+  restored.advance(60);
+  await restored.tick();
+  assert.deepEqual(restored.events, []);
+  assert.equal(restored.row.inspection.status, 'review');
+});
+
+test('conflicting evidence or visual-only failure cannot isolate, even after repeated low scores', async () => {
+  const h = assistant();
+  await h.save({ isolate: true });
+  h.monitor.outcome = 'ok';
+  for (let i = 0; i < 3; i++) {
+    await h.tick();
+    h.advance(2);
+  }
+  assert.equal(h.row.failStreak, 0);
+  assert.equal(h.row.inspection.status, 'review');
+  assert.ok(!h.events.includes('isolate'));
+  await assert.rejects(h.save({ mode: 'drawing', isolate: true }));
+});
+
+test('counts new members, honors protections and keeps the current baseline across a settings reload', async () => {
+  const h = assistant();
+  h.members.push({ ...member, sourceAccountId: 'new' }, { ...member, sourceAccountId: 'paused', paused: true });
+  assert.equal(h.api.status().targets, 2);
+  await h.save();
+  h.monitor.state.settings = Object.fromEntries(Object.entries(h.monitor.state.settings).reverse());
+  assert.equal(h.api.status().needsReview, false);
+  await h.tick();
+  assert.ok(!JSON.stringify(h.snapshot()).includes('iVBOR'));
+  assert.equal(await h.api.image('new', h.row.lastRunId), null);
+  assert.equal(h.api.status().policy.vision, true);
+});
+
+test('changed membership during a model call cannot supply evidence or cause a pool write', async () => {
+  const h = assistant();
+  await h.save({ mode: 'objective', vision: false, isolate: true });
+  await h.tick();
+  h.advance(2);
+  const original = h.monitor.adapter.probe;
+  h.monitor.adapter.probe = (...args) => {
+    h.members[0].paused = true;
+    return original(...args);
+  };
+  await h.tick();
+  assert.ok(!h.events.includes('isolate'));
+  assert.equal(h.row.history.at(-1).reason, 'stale_result');
+});
+
+test('an interrupted probe is reconciled without replay and new members wait for consent', async () => {
+  const h = assistant();
+  await h.save();
+  await h.tick();
+  const state = h.snapshot();
+  state.records.synthetic.inspection.pending = state.records.synthetic.lastRunId;
+  const again = assistant(state);
+  assert.equal(again.row.inspection.status, 'review');
+  again.advance(120);
+  await again.tick();
+  assert.deepEqual(again.events, []);
+  again.members.push({ ...member, sourceAccountId: 'unapproved' });
+  assert.ok(again.api.status().scopeChanged);
+});

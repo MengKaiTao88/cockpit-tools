@@ -43,7 +43,7 @@ function prepare() {
     git('-c', 'user.name=Inspection CI', '-c', 'user.email=inspection@example.invalid',
       'merge', '--no-commit', '--no-ff', resolved);
     git('diff', '--exit-code', 'HEAD', '--', '.github/inspection', '.github/workflows/inspection-windows.yml',
-      'src/components/codex/inspection', 'src-tauri/src/inspection.rs', 'src-tauri/src/inspection');
+      'scripts/inspection', 'src/components/codex/inspection', 'src-tauri/src/inspection.rs', 'src-tauri/src/inspection');
   }
   validate(desired, resolved, JSON.parse(fs.readFileSync('package.json')).version);
   preview(require('./preview.conf.json'));

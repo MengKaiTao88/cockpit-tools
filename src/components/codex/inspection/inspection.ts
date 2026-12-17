@@ -1,5 +1,20 @@
 export type View = 'quality' | 'auth' | 'jobs';
+export type Policy = {
+  mode: 'objective' | 'drawing' | 'both'; vision: boolean; isolate: boolean; restore: boolean;
+  threshold: number; maxRetests: number; confirmMinutes: number; degradeThreshold: number;
+  recoverThreshold: number; recoveryMinutes: number; questionTimeoutSeconds: number;
+};
+export type Extension = {
+  version: string; initialized: boolean; provider: string | null; policy: Policy;
+  needsReview: boolean; scopeChanged: boolean; targets: number;
+};
+export type Visual = {
+  reason: string; score?: number; parts?: number[]; findings?: string[]; at: number | null;
+  source: string | null; hasImage: boolean; rubric: string;
+};
 export type Round = {
+  runId?: string; parent?: string; trigger?: string; basis?: string; bank?: string;
+  visual?: Visual; mode?: string; action?: string; startedAt?: number; plannedAt?: number;
   result: string; reason: string; at: number; plannedCount: number | null;
   completedCount: number | null; passedCount: number | null; model: string; effort: string;
 };
@@ -15,27 +30,37 @@ type Monitor = {
 export type Pool = {
   connected: boolean;
   quality: Monitor & {
-    settings: Settings;
+    settings: Settings; inspection?: Extension;
     records: {
+      inspectionStatus?: string; lastRunId?: string; canCheck?: boolean; passStreak?: number;
       id: string; phase: string; reason: string; failStreak: number; lastCheckedAt: number | null;
       nextDueAt: number | null; checking: boolean; queued: boolean; scheduled: boolean; history: Round[];
     }[];
   };
   auth: Monitor & {
-    records: { id: string; stage: string; reason: string; jobId: string | null; observedAt: number | null }[];
+    maxAttempts?: number;
+    records: { attempts?: number; nextRetryAt?: number; recoveredAt?: number; ticket?: string;
+      jobStatus?: string; canAuthorize?: boolean; id: string; stage: string; reason: string; jobId: string | null; observedAt: number | null }[];
   };
 };
 export type Job = {
   id: string; label: string; status: string; started: number | null; updated: number | null;
-  sms?: string; delivery?: string; issue?: string;
+  accepted?: boolean; smsAt?: number; attempt?: number; sms?: string; delivery?: string; issue?: string;
 };
 export type Jobs = { page: number; pages: number; jobs: Job[] };
 export type Query = { kind: 'pool' } | { kind: 'jobs'; page: number } | { kind: 'detail'; id: string }
+  | { kind: 'check'; account: string; previous: string | null; version: string; confirmed: boolean }
+  | { kind: 'retryImport'; account: string; ticket: string; version: string; confirmed: boolean }
+  | { kind: 'image'; account: string; runId: string }
+  | { kind: 'configure'; policy: Policy; version: string; enabled: boolean; confirmed: boolean;
+      edit: Pick<Settings, 'model' | 'effort' | 'intervalMinutes' | 'concurrency' | 'bankMode'> }
   | { kind: 'save'; original: { settings: Settings; enabled: boolean };
       edit: Pick<Settings, 'model' | 'effort' | 'intervalMinutes' | 'concurrency' | 'bankMode'>;
       enabled: boolean; confirmed: boolean };
 
 const problems: Record<string, string> = {
+  no_objective: '本轮仅绘图', account_unavailable: '账号不可用', unsupported_account: '账号不支持',
+  unsupported_storage: '存储暂不支持', unsupported_pool_proxy: '代理配置不支持',
   quota: '额度不足', timeout: '请求超时', network_error: '网络连接异常',
   auth_required: '授权待确认', request_failed: '请求异常', matcher_error: '评分不可用',
   rate_limit: '请求限流', model_capacity: '模型繁忙', stale_result: '配置已变化',
@@ -54,6 +79,7 @@ function incorrect(round: Round) {
     round.passedCount !== round.plannedCount;
 }
 export function conclusion(round: Round) {
+  if (round.reason === 'no_objective') return '本轮仅绘图';
   const count = round.passedCount + '/' + round.plannedCount;
   if (incorrect(round)) return '有题答错 · ' + count;
   if (complete(round) && round.result === 'passed' && round.reason === 'correct' && round.passedCount) {
