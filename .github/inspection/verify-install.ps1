@@ -97,5 +97,6 @@ $hash = (Get-FileHash -LiteralPath $copy.FullName -Algorithm SHA256).Hash.ToLowe
     $rollback
     'Verified: silent NSIS installation, AMD64 app and CLI hashes, isolated WebView2 startup, production output canary scan.'
     'Installed UI: synthetic checks and retest, PNG comparison, masked login task, app restart with helper still running.'
+    'Official controls: opened manual testing, history, add-account dialog and dashboard with both helpers online and offline.'
     "SHA-256: $hash"
 ) | Tee-Object -FilePath (Join-Path $out.FullName 'BUILD.txt') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

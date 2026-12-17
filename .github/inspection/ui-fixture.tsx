@@ -15,7 +15,7 @@ const pool = { connected: true, quality: { ...monitor,
   settings: { model: 'test', bankMode: 'builtin', effort: 'high', intervalMinutes: 60, concurrency: 2, scheduleType: 'interval' },
   records: [{ id: 'sample', phase: 'active', failStreak: 1, history: [round], lastCheckedAt: 2000 }] },
   auth: { ...monitor, records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }] } };
-let offline = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
+let offline = false, malformed = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
 window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
   if (cmd === 'plugin:opener|open_url') { opened = args.url; return; }
   if (cmd === 'codex_pelican_history') return { items: [true, false].map(hasHtml => ({
@@ -26,6 +26,7 @@ window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
   if (['save','configure','check','retryImport'].includes(args.query.kind)) writes++;
   if (offline) throw 'offline';
   reads++;
+  if (malformed) return { ...pool, quality: { ...pool.quality, records: null } };
   if (args.query.kind === 'jobs') return { jobs: [job], page: 1, pages: 1 };
   if (args.query.kind === 'detail') return { ...job, sms: '等待短信超时', delivery: '送达情况未知' };
   return pool;
@@ -119,6 +120,28 @@ async function exercise() {
   await click('仅重试导入');
   await click('确认执行');
   check(writes===2,'retry only import');
+  await click('收起面板');
+  malformed = true;
+  await click('自动巡检');
+  for (let i = 0; i < 20 && !has('增强面板暂时不可用'); i++) await wait();
+  check(has('增强面板暂时不可用'), 'optional panel failed in isolation');
+  await click('账号测智');
+  await click('添加账号 / 登录任务');
+  await click('添加账号');
+  check(native === 3 && added === 2 && writes === 2, 'native controls after panel error');
+  malformed = false;
+  await click('收起面板');
+  await click('自动巡检');
+  check(has('上次检查'), 'panel recovers after closing');
+  const show = HTMLElement.prototype.showPopover;
+  try {
+    HTMLElement.prototype.showPopover = undefined;
+    await click('收起面板');
+    await click('添加账号');
+    check(added === 3 && !document.getElementById('codex-add-options'), 'legacy add without popover');
+  } finally {
+    HTMLElement.prototype.showPopover = show;
+  }
   document.body.dataset.test = 'passed';
 }
 exercise().catch(e => { document.body.dataset.test = 'failed'; document.body.dataset.step = e.message; });

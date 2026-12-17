@@ -46,6 +46,12 @@ function prepare() {
       'scripts/inspection', 'src/components/codex/inspection', 'src-tauri/src/inspection.rs', 'src-tauri/src/inspection');
   }
   validate(desired, resolved, JSON.parse(fs.readFileSync('package.json')).version);
+  // Compare with the selected official tag *after* the trial merge. Accept upstream
+  // changes, but never ship local edits to native account, login or test implementations.
+  git('diff', '--quiet', resolved, '--', 'src-tauri/src/commands', 'src-tauri/src/modules',
+    'src/services', 'src/stores', 'src/components/codex/pelican', 'src/components/account-guide',
+    'src/pages/CodexAddAccountDialog.tsx', 'src/pages/useCodexAccountsBaseController.tsx');
+  console.log('Official commands, modules, services, stores, account guide, add dialog and manual tests unchanged.');
   preview(require('./preview.conf.json'));
   const version = desired.baseline.slice(1) + '-preview.' + env.GITHUB_RUN_ID;
   const build = { baseline: desired.baseline, upstream: resolved, version, commit, signed: false };

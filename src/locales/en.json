@@ -3437,6 +3437,8 @@
   },
   "codex": {
     "inspection": {
+      "unavailable": "The extension panel is unavailable. Close it and try again.",
+      "collapse": "Close panel",
       "title": "Automatic checks",
       "jobs": "Login tasks",
       "quality": "Model quality",

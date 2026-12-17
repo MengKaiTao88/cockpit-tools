@@ -3437,6 +3437,8 @@
   },
   "codex": {
     "inspection": {
+      "unavailable": "增强面板暂时不可用，请收起后重试。",
+      "collapse": "收起面板",
       "title": "自动巡检",
       "jobs": "登录任务",
       "quality": "智力巡检",

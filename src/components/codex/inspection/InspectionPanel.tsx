@@ -1,5 +1,5 @@
 import { labelText } from './labels';
-import { useEffect, useMemo, useState } from 'react';
+import { Component, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ExternalLink, Settings2, X } from 'lucide-react';
 import { watch, type Query, type Jobs, type Job, type Pool, type View } from './inspection';
 import { accountKey, openWorkbench, request } from './service';
@@ -39,7 +39,28 @@ function useAccountIndex(accounts: Props['accounts'], active: boolean) {
   return index;
 }
 
-export function InspectionPanel({ view, change, accounts, selected, authorize }: Props) {
+// Keep the optional panel outside the failure path of the original account controls.
+class PanelBoundary extends Component<{ children: ReactNode; close: () => void }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div className="inspection-panel" id="codex-inspection" role="alert">
+      {labelText('unavailable', '增强面板暂时不可用，请收起后重试。')}
+      <button type="button" onClick={this.props.close}>{labelText('collapse', '收起面板')}</button>
+    </div>;
+  }
+}
+
+export function InspectionPanel(props: Props) {
+  if (!props.view) return null;
+  return <PanelBoundary close={() => props.change(null)}>
+    <PanelContent {...props} />
+  </PanelBoundary>;
+}
+
+function PanelContent({ view, change, accounts, selected, authorize }: Props) {
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<{ id: string; from: View }>();
   const [revision, refresh] = useState(0);

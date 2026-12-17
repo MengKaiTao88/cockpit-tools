@@ -6,6 +6,11 @@ import './inspection.css';
 export function AddMenu({ title, add, jobs }: { title: string; add: () => void; jobs: () => void }) {
   const jobsTitle = i18n.t('codex.inspection.jobs', '登录任务') || '登录任务';
   const menu = useRef<HTMLDivElement>(null);
+  // Older WebViews must still be able to open the original add-account dialog.
+  if (typeof HTMLElement.prototype.showPopover !== 'function' || typeof HTMLElement.prototype.hidePopover !== 'function') {
+    return <button data-guide-add type="button" className="btn btn-primary icon-only"
+      title={title} aria-label={title} onClick={add}><Plus size={14} /></button>;
+  }
   const choose = (action: () => void) => {
     menu.current?.hidePopover();
     action();
