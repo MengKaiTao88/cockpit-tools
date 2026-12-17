@@ -518,6 +518,45 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
     }
 }
 
+pub(crate) fn managed_dir() -> Option<std::path::PathBuf> {
+    let root = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        .join("CockpitInspection").join("full-v1");
+    let exe = std::env::current_exe().ok()?;
+    let version = exe.parent()?;
+    if !root.is_absolute() || version.parent()? != root.join("versions")
+        || !version.file_name()?.to_str()?.bytes().all(|v| v.is_ascii_digit())
+        || std::env::var_os("COCKPIT_MANAGED_FULL").as_deref() != Some(std::ffi::OsStr::new("1"))
+    {
+        return None;
+    }
+    Some(root)
+}
+
+#[tauri::command]
+pub fn inspection_update_status(window: tauri::WebviewWindow, check: bool) -> &'static str {
+    if window.label() != "main" { return "unavailable"; }
+    let Some(root) = managed_dir() else { return "unavailable" };
+    if check {
+        match std::fs::File::create_new(root.join("check.request")) {
+            Ok(_) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
+            Err(_) => return "unavailable",
+        }
+    }
+    if root.join("check.request").exists() { return "checking"; }
+    let Ok(raw) = std::fs::read_to_string(root.join("update-status.json")) else {
+        return "unavailable";
+    };
+    let Ok(status) = serde_json::from_str::<Value>(&raw) else { return "unavailable" };
+    match status["state"].as_str() {
+        Some("checking") => "checking",
+        Some("current") => "current",
+        Some("staged") => "staged",
+        Some("blocked") => "blocked",
+        _ => "unavailable",
+    }
+}
+
 #[tauri::command]
 pub async fn codex_inspection(
     window: tauri::WebviewWindow,

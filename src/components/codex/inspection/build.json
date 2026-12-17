@@ -3,5 +3,6 @@
   "upstream": "d28f49ecc2b7bcc1d876129cc91e0962b2906c79",
   "version": "本地开发",
   "commit": "",
-  "signed": false
+  "signed": false,
+  "channel": "development"
 }

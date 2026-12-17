@@ -642,6 +642,11 @@ pub fn run() {
             {
                 let app_handle = app.handle().clone();
                 std::thread::spawn(move || {
+                    // The managed Windows launcher owns the stable protocol paths
+                    // across version changes. Direct launches keep native behavior.
+                    if cfg!(windows) && inspection::managed_dir().is_some() {
+                        return;
+                    }
                     if let Err(err) = app_handle.deep_link().register_all() {
                         logger::log_warn(&format!("[DeepLink] register_all 失败: {}", err));
                     } else {
@@ -870,6 +875,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             inspection::codex_inspection,
+            inspection::inspection_update_status,
             commands::codex_pelican::codex_pelican_start,
             commands::codex_pelican::codex_pelican_retry,
             commands::codex_pelican::codex_pelican_active,

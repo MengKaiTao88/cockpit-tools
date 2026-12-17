@@ -1,5 +1,5 @@
-name: Inspection preview · Windows x64
-run-name: Windows x64 preview · ${{ github.ref_name }} · ${{ github.run_number }}
+name: Inspection personal · Windows x64
+run-name: Windows x64 enhanced · ${{ github.ref_name }} · ${{ github.run_number }}
 
 on:
   push:
@@ -138,8 +138,8 @@ jobs:
         run: node .github/inspection/ui.cjs
       - name: Type-check and build production frontend
         run: npm run build
-      - name: Build CLI and unsigned NSIS preview
-        run: node scripts/tauri.cjs build --ci --target "$env:WINDOWS_TARGET" --bundles nsis --config .github/inspection/preview.conf.json
+      - name: Build CLI and disposable NSIS installer
+        run: node scripts/tauri.cjs build --ci --target "$env:WINDOWS_TARGET" --bundles nsis --config .github/inspection/full.conf.json
       - id: stage
         run: ./.github/inspection/stage.ps1
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -184,14 +184,14 @@ jobs:
       - name: Install on disposable runner and verify payload
         timeout-minutes: 6
         run: ./.github/inspection/verify-install.ps1
-      - name: Stage personal sandbox payload for signing
+      - name: Stage full personal payload for signing
         id: personal
-        run: '"name=personal-x64-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT'
-      - name: Upload isolated payload
+        run: '"name=full-x64-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT'
+      - name: Upload full channel payload
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: ${{ steps.personal.outputs.name }}
-          path: personal.cpi
+          path: full.cpi
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
@@ -205,17 +205,6 @@ jobs:
             docs/inspection/helper.md
           if-no-files-found: error
           retention-days: 7
-      - name: Upload verified test installer only
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: cockpit-inspection-preview-windows-x64-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            inspection-output/*-setup.exe
-            inspection-output/SHA256SUMS.txt
-            inspection-output/BUILD.txt
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
   provenance:
     needs: installation
     runs-on: ubuntu-latest
@@ -232,11 +221,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PAYLOAD: ${{ needs.installation.outputs.personal }}
         run: |
-          [[ "$PAYLOAD" =~ ^personal-x64-[0-9]+-[0-9]+$ ]]
+          [[ "$PAYLOAD" =~ ^full-x64-[0-9]+-[0-9]+$ ]]
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$PAYLOAD"
-          test -f personal.cpi
-      - name: Sign the isolated personal package using GitHub build provenance
+          test -f full.cpi
+      - name: Sign the full personal package using GitHub build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:
-          subject-path: personal.cpi
+          subject-path: full.cpi
           create-storage-record: false

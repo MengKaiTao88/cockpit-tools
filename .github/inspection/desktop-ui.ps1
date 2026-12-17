@@ -126,7 +126,7 @@ try {
         Assert-Text 'read-only bridge' @('上次检查','本机后台只读','已是最新版本')
         if (Find-NamedControl Button '^(复测|Retest)$') { throw 'Unexpected write control' }
     } else {
-        Assert-Text 'native pool snapshot' @('上次检查', '未签名测试版')
+        Assert-Text 'native pool snapshot' @('上次检查', '个人完整版|未签名测试版')
     }
     if (!$Reopen) {
         Select-Button 'inspection settings' '^(设置|Settings)$'

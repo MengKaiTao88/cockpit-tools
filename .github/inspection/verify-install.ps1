@@ -72,7 +72,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Preview failed canary scan' }
 ./scripts/release/verify-embedded-frontend.ps1 -Executable $desktopPath -ExpectedSha256 $desktopHash -EvidenceRoot $env:RUNNER_TEMP
 node .github/inspection/desktop-test.mjs $desktopPath --personal
 if ($LASTEXITCODE -ne 0) { throw 'Installed desktop workflow failed' }
-node .github/inspection/pack-personal.cjs $desktopPath
+node .github/inspection/pack-full.cjs $desktopPath
 if ($LASTEXITCODE -ne 0) { throw 'Personal desktop package failed' }
 if ($env:PRIOR_SETUP) {
     Assert-SyntheticData
@@ -82,23 +82,4 @@ if ($env:PRIOR_SETUP) {
     Assert-SyntheticData
     $rollback = "Installer replacement and rollback from run $env:PRIOR_RUN verified. Synthetic files unchanged. No application migration tested."
 }
-$out = New-Item -ItemType Directory -Path 'inspection-output'
-$name = "Cockpit-Inspection-Preview-$version-$short-x64-setup.exe"
-$copy = Copy-Item -LiteralPath $package.FullName -Destination (Join-Path $out.FullName $name) -PassThru
-$hash = (Get-FileHash -LiteralPath $copy.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $name" | Set-Content -LiteralPath (Join-Path $out.FullName 'SHA256SUMS.txt') -Encoding ascii
-@(
-    'UNSIGNED TEST BUILD. Use only in an isolated Windows environment.'
-    'Do not use with real accounts or as an upgrade. Runtime data may be shared with Cockpit Tools.'
-    "Base version: $version"
-    "Official: $($build.baseline)@$($build.upstream)"
-    "Preview: $($build.version)"
-    "Source: $env:GITHUB_REPOSITORY@$($build.commit)"
-    "Run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
-    "Target: $env:WINDOWS_TARGET"
-    $rollback
-    'Verified: silent NSIS installation, AMD64 app and CLI hashes, isolated WebView2 startup, production output canary scan.'
-    'Installed UI: synthetic checks and retest, PNG comparison, masked login task, app restart with helper still running.'
-    'Official controls: opened manual testing, history, add-account dialog and dashboard with both helpers online and offline.'
-    "SHA-256: $hash"
-) | Tee-Object -FilePath (Join-Path $out.FullName 'BUILD.txt') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+"Full desktop, CLI and WebView validated. $rollback" >> $env:GITHUB_STEP_SUMMARY

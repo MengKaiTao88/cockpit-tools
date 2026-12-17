@@ -25,6 +25,19 @@ function preview(config) {
   assert.equal(config.bundle.createUpdaterArtifacts, false);
   return true;
 }
+function full(config, official) {
+  // Keep the native single-instance key and callback handlers. Never inherit
+  // the official distribution endpoints or install the CI-only NSIS on a PC.
+  assert.equal(official.identifier, 'com.jlcodes.cockpit-tools');
+  assert.equal(official.productName, 'Cockpit Tools');
+  assert.deepEqual(official.plugins['deep-link'].desktop.schemes, ['cockpit-tools','cockpittools','zcode']);
+  assert.equal(config.identifier, undefined);
+  assert.equal(config.productName, undefined);
+  assert.equal(config.plugins['deep-link'], undefined);
+  assert.deepEqual(config.plugins.updater.endpoints, []);
+  assert.equal(config.bundle.createUpdaterArtifacts, false);
+  assert.equal(config.bundle.windows.nsis.installMode, 'currentUser');
+}
 function prepare() {
   const base = JSON.parse(fs.readFileSync(file));
   const env = process.env;
@@ -53,10 +66,11 @@ function prepare() {
     'src/pages/CodexAddAccountDialog.tsx', 'src/pages/useCodexAccountsBaseController.tsx');
   console.log('Official commands, modules, services, stores, account guide, add dialog and manual tests unchanged.');
   preview(require('./preview.conf.json'));
-  const version = desired.baseline.slice(1) + '-preview.' + env.GITHUB_RUN_ID;
-  const build = { baseline: desired.baseline, upstream: resolved, version, commit, signed: false };
+  full(require('./full.conf.json'), JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json')));
+  const version = desired.baseline.slice(1) + '-enhanced.' + env.GITHUB_RUN_ID;
+  const build = { baseline: desired.baseline, upstream: resolved, version, commit, signed: false, channel: 'full-v1' };
   fs.writeFileSync(file, JSON.stringify(build, null, 2) + '\n');
   console.log('Preview sources:', build);
 }
-module.exports = { candidate, validate, preview };
+module.exports = { candidate, validate, preview, full };
 if (require.main === module) prepare();

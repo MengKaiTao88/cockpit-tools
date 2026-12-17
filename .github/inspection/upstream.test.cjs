@@ -2,6 +2,45 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { candidate, validate, preview } = require('./upstream.cjs');
 const base = { baseline: 'v1.6.2', upstream: 'a'.repeat(40) };
+test('managed build preserves native identity and never inherits official updates', () => {
+  const { full } = require('./upstream.cjs');
+  const cfg = require('./full.conf.json');
+  const native = { identifier: 'com.jlcodes.cockpit-tools', productName: 'Cockpit Tools',
+    plugins: { 'deep-link': { desktop: { schemes:['cockpit-tools','cockpittools','zcode'] } } } };
+  full(cfg,native);
+  assert.throws(()=>full({...cfg,identifier:'preview'},native));
+  assert.throws(()=>full({...cfg,plugins:{updater:{endpoints:['https://example.invalid']}}},native));
+  assert.throws(()=>full(cfg,{...native,identifier:'other'}));
+});
+test('full package binds CLI, desktop and resources and excludes installer and local files', () => {
+  const { pack } = require('./pack-full.cjs');
+  const fs = require('node:fs'), path = require('node:path');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'full-test-'));
+  const hash = b => require('node:crypto').createHash('sha256').update(b).digest('hex');
+  const build = { ...base, channel:'full-v1', commit:'b'.repeat(40) };
+  const env = { GITHUB_REPOSITORY:'MengKaiTao88/cockpit-tools', FEATURE_SHA:build.commit,
+    DESKTOP_HASH:hash('desktop'), CLI_HASH:hash('cli'), GITHUB_RUN_ID:'123', GITHUB_RUN_ATTEMPT:'1' };
+  try {
+    for (const name of ['licenses','native-menu-icons','scripts']) fs.mkdirSync(path.join(root,name));
+    for (const [name,value] of Object.entries({'cockpit-tools.exe':'desktop','cockpit-cli-bundled.exe':'cli',
+      'scripts/claude-desktop-auth-helper.cjs':'helper','native-menu-icons/codex.svg':'icon','licenses/example.txt':'license',
+      'uninstall.exe':'uninstaller','config.json':'private'})) fs.writeFileSync(path.join(root,name),value);
+    const data = pack(root,build,env);
+    const h = data.indexOf(10), end = data.indexOf(10,h+1), index = data.subarray(h+1,end);
+    assert.equal(JSON.parse(data.subarray(0,h)).indexHash,hash(index));
+    const rows = JSON.parse(index);
+    assert.equal(rows.length,5);
+    let offset = end+1;
+    for (const row of rows) {
+      const file = require('node:zlib').inflateRawSync(data.subarray(offset,offset+row.compressed));
+      assert.equal(hash(file),row.sha256);
+      offset += row.compressed;
+    }
+    assert.equal(offset,data.length);
+    assert.throws(()=>pack(root,build,{...env,CLI_HASH:hash('tamper')}));
+    assert.throws(()=>pack(root,{...build,channel:'personal-readonly-v1'},env));
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
+});
 test('test-only markers block a preview, even in UTF-16', () => {
   const { scan } = require('./check-payload.cjs');
   const fs = require('node:fs');

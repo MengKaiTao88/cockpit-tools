@@ -1,0 +1,8 @@
+{
+  "build": { "beforeBuildCommand": "node scripts/prepare-tauri.cjs" },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "windows": { "nsis": { "installerHooks": null, "installMode": "currentUser" } }
+  },
+  "plugins": { "updater": { "endpoints": [] } }
+}

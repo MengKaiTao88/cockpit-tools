@@ -6,6 +6,7 @@ import { accountKey, openWorkbench, request } from './service';
 import { AuthRecords, JobDetails, JobList, QualityRecords, time } from './Records';
 import { SettingsForm } from './SettingsForm';
 import build from './build.json';
+import { InspectionUpdateStatus } from './InspectionUpdateStatus';
 
 type Props = {
   view: View | null; change: (view: View | null) => void;
@@ -146,6 +147,7 @@ function PanelContent({ view, change, accounts, selected, authorize }: Props) {
     </>}
     <footer>官方基线 {build.baseline} · 增强版 {build.version} {build.commit.slice(0, 8)} · {readOnly
       ? updates[data?.updateState ?? ''] ?? '个人更新由本机启动器管理'
+      : build.channel === 'full-v1' ? <>个人完整版 · <InspectionUpdateStatus passive /></>
       : build.signed ? '更新状态见应用设置' : '未签名测试版，自动更新已关闭'}</footer>
   </section>;
 }

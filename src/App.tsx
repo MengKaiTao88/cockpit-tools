@@ -83,6 +83,7 @@ import type {
 import type { RemoteUpdatePromptMode } from './types/remoteConfig';
 import type { Update as UpdaterUpdate } from '@tauri-apps/plugin-updater';
 import inspectionBuild from './components/codex/inspection/build.json';
+import { InspectionUpdateStatus } from './components/codex/inspection/InspectionUpdateStatus';
 import {
   parseUpdaterReleaseNotes, resolveUpdaterDownloadUrl,
 } from './utils/updaterReleaseNotes';
@@ -2874,13 +2875,23 @@ function MainApp() {
       const detail = (event as CustomEvent<{ source?: UpdateCheckSource }>).detail;
       // Automatic checks use the background flow and its local-preference gate.
       if (detail?.source !== 'manual') return;
+      if (inspectionBuild.channel === 'full-v1') {
+        showModal({
+          title: '增强版更新',
+          description: '官方基线 ' + inspectionBuild.baseline + ' · ' + inspectionBuild.version,
+          content: <InspectionUpdateStatus />,
+          width: 'sm',
+          actions: [{ id: 'close', label: t('common.close', '关闭'), variant: 'secondary' }],
+        });
+        return;
+      }
       void runModalUpdateCheck('manual');
     };
     window.addEventListener('update-check-requested', handleUpdateRequest as EventListener);
     return () => {
       window.removeEventListener('update-check-requested', handleUpdateRequest as EventListener);
     };
-  }, [runModalUpdateCheck]);
+  }, [runModalUpdateCheck, showModal, t]);
 
   useEffect(() => {
     let unlisten: UnlistenFn | undefined;

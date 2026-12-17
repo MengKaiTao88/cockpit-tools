@@ -17,6 +17,7 @@ const pool = { connected: true, quality: { ...monitor,
   auth: { ...monitor, records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }] } };
 let offline = false, malformed = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
 window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
+  if (cmd === 'inspection_update_status' && args.check === false) return 'current';
   if (cmd === 'plugin:opener|open_url') { opened = args.url; return; }
   if (cmd === 'codex_pelican_history') return { items: [true, false].map(hasHtml => ({
     prompt: CODEX_PELICAN_DEFAULT_PROMPT, items: [{ accountId: 'sample', status: 'completed', hasHtml }]
