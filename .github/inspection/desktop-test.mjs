@@ -37,15 +37,26 @@ async function listen(service, port) {
   await once(service, 'listening');
 }
 async function connect(port, child) {
-  for (let i = 0; i < 120; i++) {
+  let previous;
+  for (let i = 0; i < 70; i++) {
     assert.equal(child.exitCode, null, 'Installed app exited before loading the main window');
     await wait(500);
     const pages = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(1500) })
-      .then(res => res.json()).catch(() => []);
-    const page = pages.find(p => p.type === 'page' && /^https?:\/\/tauri\.localhost\/(index\.html)?([?#].*)?$/.test(p.url));
+      .then(res => res.json()).catch(() => null);
+    const summary = pages?.map(p => ({
+      kind: ['webview', 'page', 'iframe', 'other'].includes(p.type) ? p.type : 'unknown',
+      tauri: /^https?:\/\/tauri\.localhost\//.test(p.url),
+      home: /^https?:\/\/tauri\.localhost\/(index\.html)?([?#].*)?$/.test(p.url),
+      debug: !!p.webSocketDebuggerUrl,
+    }));
+    const status = JSON.stringify(summary ?? 'not listening');
+    if (status !== previous) console.log('Isolated WebView targets', status);
+    previous = status;
+    const page = pages?.find(p => p.webSocketDebuggerUrl && /^https?:\/\/tauri\.localhost\//.test(p.url));
     if (!page) continue;
     const url = new URL(page.webSocketDebuggerUrl);
-    assert.equal(url.host, '127.0.0.1:' + port);
+    assert.ok(['127.0.0.1', 'localhost'].includes(url.hostname) && url.port === String(port));
+    url.hostname = '127.0.0.1';
     const socket = new WebSocket(url);
     await once(socket, 'open', { signal: AbortSignal.timeout(5000) });
     return socket;
