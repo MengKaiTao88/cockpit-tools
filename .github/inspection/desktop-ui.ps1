@@ -22,7 +22,7 @@ function Wait-Control([string]$Name, [scriptblock]$Match) {
 function Find-NamedControl([string]$Type, [string]$Pattern) {
     $controls = @(Find-Controls $Type)
     # The application sidebar and the inspection panel both have a Settings button.
-    if ($Pattern -eq '^(设置|Settings)$') { [array]::Reverse($controls) }
+    if ($Pattern -in '^(设置|Settings)$','^(关闭|Close)$') { [array]::Reverse($controls) }
     foreach ($item in $controls) {
         if ($item.Current.Name.Trim() -match $Pattern) { return $item }
     }
@@ -78,6 +78,25 @@ function Show-Evidence([int]$Count) {
         $images.Count -eq $Count
     } | Out-Null
 }
+function Test-OfficialControls {
+    Select-Button 'account tests' '^(账号测智|Account tests)$'
+    Select-Button 'test history' '^(测试记录|Test history)$'
+    Assert-Text 'fresh test history' @('暂无测试记录|No test history')
+    Select-Button 'new test tab' '^(新建测试|New test)$'
+    Select-Button 'close account tests' '^(关闭|Close)$'
+    Select-Button 'plus menu' '/ (登录任务|Login tasks)$'
+    Select-Button 'add account' '^(添加账号|Add Account)$'
+    Assert-Text 'native account dialog' @('添加 Codex 账号|Add Codex Account')
+    foreach ($method in '^(官方登录|Official login)$','^OAuth ','^Token / JSON$','^(导入|Import)$') {
+        Wait-Control 'native login methods' { Find-NamedControl Button $method } | Out-Null
+    }
+    Select-Button 'close account dialog' '^(关闭|Close)$'
+    Select-Button 'dashboard' '^(仪表盘|Dashboard)$'
+    Wait-Control 'left Codex' { !(Find-NamedControl Button $entry) } | Out-Null
+    Select-Button 'return to Codex' '^Codex$'
+    Wait-Control 'back on overview' { Find-NamedControl Button '^(账号测智|Account tests)$' } | Out-Null
+    Write-Output 'Official controls passed: manual tests, empty history, add dialog and methods, dashboard navigation.'
+}
 try {
     $app = Get-Process -Id $AppId
     $handle = Wait-Control 'main window' {
@@ -92,6 +111,16 @@ try {
     } | Out-Null
     if (!(Find-NamedControl Button $entry)) { Select-Button 'Codex sidebar' '^Codex$' }
     Start-Sleep -Seconds 2
+    if ($Reopen -eq 2) {
+        Select-Button 'offline checks' $entry
+        Assert-Text 'helper unavailable' @('本机服务暂时无法连接')
+        Select-Button 'offline task menu' '/ (登录任务|Login tasks)$'
+        Select-Button 'offline tasks' '^(登录任务|Login tasks)$'
+        Assert-Text 'workbench unavailable' @('本机服务暂时无法连接')
+        Test-OfficialControls
+        exit 0
+    }
+    if (!$Reopen) { Test-OfficialControls }
     Select-Button 'inspection entry' $entry
     Assert-Text 'native pool snapshot' @('上次检查', '未签名测试版')
     if (!$Reopen) {

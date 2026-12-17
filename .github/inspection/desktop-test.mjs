@@ -92,3 +92,7 @@ try {
     service.closeAllConnections();
   }
 }
+// Repeat with neither assistant running. Keep the offline panel open while using the original controls.
+await wait(3000);
+await launch(2);
+console.log('Original controls remained usable with both local services stopped.');
