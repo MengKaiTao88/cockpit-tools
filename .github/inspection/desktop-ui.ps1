@@ -13,7 +13,7 @@ function Wait-Control([string]$Name, [scriptblock]$Match) {
     $script:step = $Name
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
-        $target = & $Match
+        try { $target = & $Match } catch [ElementNotAvailableException] { $target = $null }
         if ($target) { return $target }
         Start-Sleep -Milliseconds 300
     } while ($timer.Elapsed.TotalSeconds -lt 20)
@@ -30,7 +30,17 @@ function Find-NamedControl([string]$Type, [string]$Pattern) {
 function Select-Button([string]$Name, [string]$Pattern) {
     $control = Wait-Control $Name { Find-NamedControl Button $Pattern }
     if (!$control.Current.IsEnabled) { throw 'Unexpected disabled button' }
-    $control.GetCurrentPattern([InvokePattern]::Pattern).Invoke()
+    $action = $null
+    if ($control.TryGetCurrentPattern([InvokePattern]::Pattern, [ref]$action)) {
+        $action.Invoke()
+    } elseif ($control.TryGetCurrentPattern([ExpandCollapsePattern]::Pattern, [ref]$action)) {
+        $action.Expand()
+    } elseif ($control.TryGetCurrentPattern([TogglePattern]::Pattern, [ref]$action)) {
+        $action.Toggle()
+    } else {
+        Write-Output ($control.GetSupportedPatterns().ProgrammaticName -join ',')
+        throw 'Unsupported button'
+    }
     Start-Sleep -Milliseconds 400
 }
 function Set-Check([string]$Name, [string]$Pattern) {
@@ -74,6 +84,7 @@ try {
         (Find-NamedControl Button $entry) -or (Find-NamedControl Button '^Codex$')
     } | Out-Null
     if (!(Find-NamedControl Button $entry)) { Select-Button 'Codex sidebar' '^Codex$' }
+    Start-Sleep -Seconds 2
     Select-Button 'inspection entry' $entry
     Assert-Text 'native pool snapshot' @('上次检查', '未签名测试版')
     if (!$Reopen) {
@@ -115,7 +126,7 @@ try {
     Select-Button 'close tasks' '^收起面板$'
     Write-Output 'Installed UI passed via Windows accessibility controls'
 } catch {
-    Write-Output "Installed UI stopped at $step ($($_.Exception.GetType().Name), line $($_.InvocationInfo.ScriptLineNumber))"
+    Write-Output "Installed UI stopped at $step ($($_.Exception.GetBaseException().GetType().Name), line $($_.InvocationInfo.ScriptLineNumber))"
     if ($window) {
         foreach ($kind in 'Document','Button','ComboBox','CheckBox','ListItem','Image','Text') {
             $controls = @(Find-Controls $kind)
