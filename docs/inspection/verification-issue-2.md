@@ -2,7 +2,28 @@
 
 [Issue #2](https://github.com/MengKaiTao88/cockpit-tools/issues/2) 承接第一阶段。隔离测试仅使用模拟账号、模型响应、任务与成员，不向个人登录服务或外部评分端发请求。参见[后台职责、独立扩展安装和回退清单](helper.md)。
 
-## 云端测试和附件
+## 第 11 次构建和官方功能兼容性
+
+[第 11 次 Windows x64 预览构建](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062555213) 基于官方 v1.6.2 和增强提交 `2986a372b1bf0a428cb02932b8347be5ac79c03c`，包含掉线巡检刷新修复和增强面板错误隔离。四个作业均通过。
+
+- [回归检查](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062555213/job/154336902427)确认受保护的官方实现与所选标签一致。类型检查、21 项助手测试、746 项前端测试和 75 项发布脚本测试通过。
+- [Windows 原生接口](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062555213/job/154338760522)通过 6 项 Rust 巡检测试并重跑 21 项助手测试。其余 1174 项 Rust 测试按模块过滤。
+- [界面与打包](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062555213/job/154338761870)验证了组件渲染异常时保留添加账号和手动测智，收起重开后可恢复。模拟旧版 WebView 缺少弹出菜单支持时，「＋」直接打开添加账号窗口，不提供该菜单的登录任务入口。正常版本沿用「＋」菜单，添加账号比官方多一次选择。
+- [安装、界面与回退](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062555213/job/154360347745)从第 8 版覆盖安装第 11 版，核对桌面和 CLI 哈希。下节列出的在线、桌面重启和双服务断连场景在第 11 版均通过。回装第 8 版后，程序哈希恢复，独立测试目录的合成标记保持不变。回退测试未覆盖实际业务数据迁移。
+
+[未签名桌面预览包](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062555213/artifacts/17122599554) 的 ZIP SHA-256 为 `66824b86f686b0464392c26d71cd2fadff3a1b98100dd7929d1bef2d054de60d`。[助手扩展测试包](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062555213/artifacts/17124737270) 的 ZIP SHA-256 为 `3c5736206827a3d8cac69007a3d5bc85a74739d460c2a903120836e2f7cc82c9`。两项摘要来自 GitHub，附件到期日为 2026-12-24。仅供隔离测试，未发布为更新。
+
+## 第 8 版安装后的独立桌面验收
+
+在两台独立的临时 Windows 运行器上分别安装第 8 次构建的同一个预览包。两次都核对了来源及安装程序 SHA-256，使用 Windows UI Automation 操作已安装的程序。测试期间不替换前端的原生命令。真实的桌面界面、Rust 适配层和巡检扩展连接模拟的工作台、助手宿主、模型和账号池。
+
+- [首次通过的桌面验收](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50061509283)覆盖两个入口。首轮客观题通过 2/3，视觉模拟得分 3/10，界面提示待复测。手动确认复测后客观题通过 3/3，视觉模拟得分 8/10，清除连续异常。两轮关联到同一基线，显示题图和分项理由。任务详情区分发送受理、等待超时和送达未知。
+- [原有功能兼容验收](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50062000654)重复上述检查。模拟服务在线时和两个服务均停止、面板提示断连时，都能打开账号测智、查看空历史、返回新建测试、打开添加账号窗口查看登录方式、切换至仪表盘并返回 Codex。
+- 两次均保持模拟服务运行并重启桌面程序。重新打开图片、轮次和任务后，每次验收总计八次模拟检测、两次模拟评分，账号保持活跃，自动处置关闭。
+
+安装包仅供隔离测试。以上结果不覆盖真实模型准确率、真实授权或导入、Windows 整机重启、个人数据迁移及长时间运行。复测由界面手动确认，未在安装后的界面等待定时计划触发。原有功能只验证了上述交互范围。
+
+## 第 8 次构建和附件
 
 [第 8 次 Windows x64 预览构建](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50046067500) 使用增强分支提交 `a88cb00f17fca520fd539be27bc098fc26259b60` 和官方 v1.6.2。四个作业均通过。
 
@@ -18,7 +39,7 @@
 - [桌面预览包](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50046067500/artifacts/17116618128) 的 GitHub 摘要为 `b3d8c74d3fce88e2bbf99d32f653312685b4000cdfc6c693ded896c4cc794bff`。安装程序摘要见包内 SHA256SUMS.txt。
 - [独立助手扩展](https://github.com/MengKaiTao88/cockpit-tools/actions/runs/50046067500/artifacts/17116895298) 的摘要为 `db0a911e02a41e6d6160f8b71f0a8d44df85d3a0b402302b4bcfd3d1ad0c5195`。重新下载到内存后核验摘要、清单和全部 16 个文件，与提交内容相符。
 
-**未验证** Windows 整机重启后业务状态、真实视觉模型评分准确率、完整桌面应用与个人助手联调和实际账号迁移。浏览器与原生适配层各自使用模拟边界，未在单次操作中贯穿安装后的桌面和全部后台。没有停用本机任务、部署扩展或替换正式版本。
+第 8 次构建当时分别验证了界面组件和原生适配层。后续使用该安装包贯穿桌面与模拟服务的结果见本页「安装后的桌面验收」。未在日常账号环境中安装预览版。
 
 ## 本地分层验证
 
