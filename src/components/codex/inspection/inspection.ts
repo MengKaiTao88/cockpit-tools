@@ -6,7 +6,7 @@ export type Round = {
 export type Settings = {
   model: string; effort: string; intervalMinutes: number; concurrency: number;
   bankMode: string; scheduleType: string; actionEnabled: boolean; customCount: number;
-  errorPolicy: string; degradeThreshold: number;
+  errorPolicy: string; degradeThreshold: number; hasHistory: boolean;
 };
 type Monitor = {
   enabled: boolean; running: boolean; lastCheckAt: number | null; nextCheckAt: number | null;

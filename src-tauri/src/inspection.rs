@@ -70,7 +70,7 @@ fn job_view(job: &Value, detail: bool) -> Result<Value> {
     let mut safe = json!({
         "id":id, "label":format!("{}*** · {}",label,&id.to_string()[..8]),
         "status":code(&job["status"], "queued starting working password email_otp mfa_otp totp_setup_otp phone phone_otp completed failed canceled reauth_required resume_available finalizing refreshing"),
-        "started":time(&job["lastOperationAt"]).or_else(||time(&job["createdAt"])), "updated":time(&job["updatedAt"])
+        "started":time(&job["createdAt"]), "updated":time(&job["updatedAt"])
     });
     if detail {
         let error = job["smsError"].as_str().unwrap_or_default();
@@ -178,7 +178,9 @@ fn pool_view(pool: &Value) -> Result<Value> {
         "bankMode":code(&s["bankMode"],BANK), "scheduleType":code(&s["scheduleType"],"interval daily cron"),
         "actionEnabled":s["actionEnabled"].as_bool().ok_or(INCOMPATIBLE)?,
         "customCount":s["questions"].as_array().ok_or(INCOMPATIBLE)?.iter().filter(|row|row["enabled"]==true).count(),
-        "errorPolicy":code(&s["errorPolicy"],"record fail"), "degradeThreshold":s["degradeThreshold"].as_u64().ok_or(INCOMPATIBLE)?
+        "errorPolicy":code(&s["errorPolicy"],"record fail"), "degradeThreshold":s["degradeThreshold"].as_u64().ok_or(INCOMPATIBLE)?,
+        "hasHistory":time(&q["lastCheckAt"]).is_some() || q["records"].as_array().is_some_and(|rows| rows.iter().any(|row|
+            row["history"].as_array().is_some_and(|items| !items.is_empty()) || row["phase"] != "active"))
     });
     if settings["model"] == ""
         || settings
@@ -222,7 +224,7 @@ fn save_body(
         return Err("invalid");
     }
     let mut settings = json!(edit);
-    if enabled && current["enabled"] == false {
+    if enabled && current["enabled"] == false && original["hasHistory"] == false {
         settings["actionEnabled"] = json!(false);
         settings["errorPolicy"] = json!("record");
     }
@@ -248,6 +250,15 @@ async fn read(request: RequestBuilder, limit: usize) -> Result<Value> {
     serde_json::from_slice(&bytes).map_err(|_| INCOMPATIBLE)
 }
 
+impl Query {
+    fn service(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Jobs { .. } | Self::Detail { .. } => ("http://127.0.0.1:4399", "x-console-token"),
+            _ => ("http://127.0.0.1:4401", "x-assistant-token"),
+        }
+    }
+}
+
 async fn execute(query: Query, origin: &str) -> Result<Value> {
     let client = Client::builder()
         .no_proxy()
@@ -260,11 +271,7 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
         .as_str()
         .filter(|t| !t.is_empty() && t.len() <= 256)
         .ok_or(INCOMPATIBLE)?;
-    let header = if matches!(query, Query::Jobs { .. } | Query::Detail { .. }) {
-        "x-console-token"
-    } else {
-        "x-assistant-token"
-    };
+    let (_, header) = query.service();
     let get = |path: &str| {
         read(
             client.get(format!("{origin}{path}")).header(header, token),
@@ -324,9 +331,6 @@ pub async fn codex_inspection(
     if window.label() != "main" {
         return Err("denied");
     }
-    let origin = match query {
-        Query::Jobs { .. } | Query::Detail { .. } => "http://127.0.0.1:4399",
-        _ => "http://127.0.0.1:4401",
-    };
+    let (origin, _) = query.service();
     execute(query, origin).await
 }

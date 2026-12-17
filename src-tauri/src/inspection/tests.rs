@@ -51,13 +51,15 @@ fn no_secrets_or_unconfirmed_delivery() {
     let mut job = json!({"id":ID, "status":"phone_otp", "email":"demo@example.invalid",
         "smsStatus":"error", "smsError":"等待平台短信超时 CANARY_SECRET", "lastError":"CANARY_SECRET",
         "totpSetupSecret":"CANARY_SECRET", "currentPhone":"CANARY_SECRET",
-        "createdAt":"2026-01-01T01:00:00Z","updatedAt":"2026-01-01T02:00:00Z"});
+        "createdAt":"2026-01-01T01:00:00Z","updatedAt":"2026-01-01T02:00:00Z",
+        "lastOperationAt":"2026-01-01T01:30:00Z"});
     let list = job_view(&job, false).unwrap();
     assert!(list.get("sms").is_none());
     let detail = job_view(&job, true).unwrap();
     assert_eq!(detail["delivery"], "送达情况未知");
     assert_eq!(detail["sms"], "等待短信超时");
     assert_ne!(detail["updated"], detail["started"]);
+    assert_eq!(detail["started"], json!(time(&job["createdAt"])));
     assert!(!detail.to_string().contains("CANARY"));
     assert!(!detail.to_string().contains("@"));
     job["smsError"] = json!("读取失败 CANARY_SECRET");
@@ -103,6 +105,14 @@ fn starting_requires_consent_and_defaults_to_observation() {
     let body = save_body(&view, settings, &edit, true, true).unwrap();
     assert_eq!(body["settings"]["actionEnabled"], false);
     assert!(body["settings"].get("questions").is_none());
+    let mut paused = fixture();
+    paused["qualityMonitor"]["lastCheckAt"] = json!(1000);
+    let paused = pool_view(&paused).unwrap();
+    assert!(
+        save_body(&paused, &paused["quality"]["settings"], &edit, true, true).unwrap()["settings"]
+            .get("actionEnabled")
+            .is_none()
+    );
     let mut active = view.clone();
     active["quality"]["enabled"] = json!(true);
     assert!(

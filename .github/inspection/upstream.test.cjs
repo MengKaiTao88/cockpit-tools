@@ -2,6 +2,22 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { candidate, validate, preview } = require('./upstream.cjs');
 const base = { baseline: 'v1.6.2', upstream: 'a'.repeat(40) };
+test('test-only markers block a preview, even in UTF-16', () => {
+  const { scan } = require('./check-payload.cjs');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'inspection-canary-'));
+  const file = path.join(dir, 'fixture.bin');
+  try {
+    for (const encoding of ['utf8', 'utf16le']) {
+      fs.writeFileSync(file, 'mock-only-inspection-secret', encoding);
+      assert.throws(() => scan(file), /Synthetic secret/);
+    }
+  } finally {
+    fs.unlinkSync(file);
+    fs.rmdirSync(dir);
+  }
+});
 const stable = { tag_name: 'v1.6.10', draft: false, prerelease: false };
 test('skip older, identical, draft, pre-release and non-version tags', () => {
   assert.equal(candidate(base, stable), 'v1.6.10');

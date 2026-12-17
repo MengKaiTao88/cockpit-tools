@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ListChecks, Plus, ScanLine, UserPlus } from 'lucide-react';
+import { ListChecks, Play, Plus, ScanLine, UserPlus } from 'lucide-react';
 import './inspection.css';
 
 export function AddMenu({ title, add, jobs }: { title: string; add: () => void; jobs: () => void }) {
@@ -26,9 +26,16 @@ export function AddMenu({ title, add, jobs }: { title: string; add: () => void; 
   </>;
 }
 
-export function InspectionButton({ open, toggle }: { open: boolean; toggle: () => void }) {
-  return <button type="button" aria-expanded={open} aria-controls="codex-inspection"
-    className="btn btn-secondary inspection-trigger" onClick={toggle} title="自动巡检">
-    <ScanLine size={15} /><span>自动巡检</span>
-  </button>;
+export function InspectionActions({ open, toggle, measure, title }: {
+  open: boolean; toggle: () => void; measure: () => void; title: string;
+}) {
+  return <>
+    <button type="button" className="btn btn-secondary" onClick={measure}>
+      <Play size={14} /><span>{title}</span>
+    </button>
+    <button type="button" aria-expanded={open} aria-controls="codex-inspection"
+      className="btn btn-secondary inspection-trigger" onClick={toggle} title="自动巡检">
+      <ScanLine size={15} /><span>自动巡检</span>
+    </button>
+  </>;
 }

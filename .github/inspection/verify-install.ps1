@@ -17,12 +17,11 @@ function Assert-X64Application([string]$Path) {
     }
 }
 
-$release = Join-Path $env:GITHUB_WORKSPACE "target/$env:WINDOWS_TARGET/release"
-$packages = @(Get-ChildItem -LiteralPath (Join-Path $release 'bundle/nsis') -File -Filter '*-setup.exe')
-if ($packages.Count -ne 1) { throw "Expected one NSIS installer, found $($packages.Count)" }
-$package = $packages[0]
-$version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
-$build = Get-Content -Raw 'src/components/codex/inspection/build.json' | ConvertFrom-Json
+$package = Get-Item -LiteralPath 'inspection-stage/candidate-setup.exe'
+if ((Get-FileHash -LiteralPath $package.FullName).Hash -ne $env:INSTALLER_HASH -or
+    (Get-FileHash -LiteralPath 'inspection-stage/build.json').Hash -ne $env:BUILD_HASH) { throw 'Staging checksum mismatch' }
+$build = Get-Content -Raw 'inspection-stage/build.json' | ConvertFrom-Json
+$version = $build.baseline.TrimStart('v')
 if ($build.commit -ne $env:FEATURE_SHA -or $build.signed -ne $false) { throw 'Unexpected preview metadata' }
 $short = $build.commit.Substring(0, 12)
 $dest = Join-Path $env:RUNNER_TEMP "inspection-$short"
@@ -57,18 +56,20 @@ if ($env:PRIOR_SETUP) {
 Install-InspectionPreview $package.FullName
 $payload = @(Get-ChildItem -LiteralPath $dest -Recurse -File -Filter '*.exe')
 foreach ($file in @('cockpit-tools.exe', 'cockpit-cli.exe')) {
-    $original = Join-Path $release $file
-    $expected = (Get-FileHash -LiteralPath $original -Algorithm SHA256).Hash
-    if ($file -eq 'cockpit-tools.exe') {
-        $expected = node .github/inspection/payload.cjs $original
-        if ($LASTEXITCODE -ne 0) { throw 'Cannot determine expected NSIS payload hash' }
-    }
+    $expected = if ($file -eq 'cockpit-tools.exe') { $env:DESKTOP_HASH } else { $env:CLI_HASH }
     $matching = @($payload | Where-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq $expected })
     if (!$matching.Count) { throw "Missing or changed payload for $file" }
     Assert-X64Application $matching[0].FullName
+    if ($file -eq 'cockpit-tools.exe') {
+        $desktopPath = $matching[0].FullName
+        $desktopHash = $expected
+    }
     Write-Output "Verified installed x64 payload: $file"
 }
 
+node .github/inspection/check-payload.cjs $dest $package.DirectoryName
+if ($LASTEXITCODE -ne 0) { throw 'Preview failed canary scan' }
+./scripts/release/verify-embedded-frontend.ps1 -Executable $desktopPath -ExpectedSha256 $desktopHash -EvidenceRoot $env:RUNNER_TEMP
 if ($env:PRIOR_SETUP) {
     Assert-SyntheticData
     if ((Get-DesktopHash) -eq $priorHash) { throw 'Installer did not replace the old desktop executable' }
@@ -92,6 +93,6 @@ $hash = (Get-FileHash -LiteralPath $copy.FullName -Algorithm SHA256).Hash.ToLowe
     "Run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
     "Target: $env:WINDOWS_TARGET"
     $rollback
-    'Verified: silent NSIS installation, AMD64 app and CLI hashes. App not launched.'
+    'Verified: silent NSIS installation, AMD64 app and CLI hashes, isolated WebView2 startup, production output canary scan.'
     "SHA-256: $hash"
 ) | Tee-Object -FilePath (Join-Path $out.FullName 'BUILD.txt') | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

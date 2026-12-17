@@ -56,6 +56,12 @@ jobs:
         if: success() || failure()
   preview:
     needs: regressions
+    outputs:
+      key: ${{ steps.stage.outputs.key }}
+      desktop: ${{ steps.stage.outputs.desktop }}
+      cli: ${{ steps.stage.outputs.cli }}
+      installer: ${{ steps.stage.outputs.installer }}
+      build: ${{ steps.stage.outputs.build }}
     runs-on: windows-latest
     timeout-minutes: 115
     env:
@@ -98,6 +104,35 @@ jobs:
         run: >-
           cargo test --locked --release --target "$env:WINDOWS_TARGET"
           --package cockpit-tools --lib inspection::tests:: -- --test-threads=1
+      - id: stage
+        run: ./.github/inspection/stage.ps1
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: inspection-stage
+          key: ${{ steps.stage.outputs.key }}
+  installation:
+    needs: preview
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      WINDOWS_TARGET: x86_64-pc-windows-msvc
+      DESKTOP_HASH: ${{ needs.preview.outputs.desktop }}
+      CLI_HASH: ${{ needs.preview.outputs.cli }}
+      INSTALLER_HASH: ${{ needs.preview.outputs.installer }}
+      BUILD_HASH: ${{ needs.preview.outputs.build }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.FEATURE_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/inspection
+            scripts/release
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: inspection-stage
+          key: ${{ needs.preview.outputs.key }}
+          fail-on-cache-miss: true
       - name: Locate previous verified preview
         env:
           GH_TOKEN: ${{ github.token }}

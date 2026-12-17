@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AddMenu, InspectionButton } from '../../src/components/codex/inspection/Entries';
+import { AddMenu, InspectionActions } from '../../src/components/codex/inspection/Entries';
 import { InspectionPanel } from '../../src/components/codex/inspection/InspectionPanel';
 import { CODEX_PELICAN_DEFAULT_PROMPT } from '../../src/types/codexPelican';
 import { accountKey } from '../../src/components/codex/inspection/service';
@@ -36,8 +36,7 @@ function Fixture() {
   return <>
     <input value="保留筛选" readOnly />
     <AddMenu title="添加账号" add={() => added++} jobs={() => change('jobs')} />
-    <button onClick={() => native++}>账号测智</button>
-    <InspectionButton open={open} toggle={() => change(open ? null : 'quality')} />
+    <InspectionActions title="账号测智" measure={() => native++} open={open} toggle={() => change(open ? null : 'quality')} />
     <InspectionPanel accounts={accounts} selected={selected} view={view} change={change} />
   </>;
 }
@@ -52,6 +51,7 @@ async function exercise() {
   createRoot(document.getElementById('root')).render(<Fixture />);
   await wait();
   check(reads === 0 && buttons().filter(b => b.innerText === '自动巡检').length === 1, 'closed state');
+  check(find('账号测智').nextElementSibling === find('自动巡检'), 'button order');
   await click('账号测智');
   await click('自动巡检');
   check(has('初次异常') && has('答错'), 'incorrect answer');
