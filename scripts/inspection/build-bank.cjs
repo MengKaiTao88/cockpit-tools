@@ -56,6 +56,10 @@ function stageExtension(destination) {
   packageBank(dir);
   for (const name of [
     'entry.mjs',
+    'host.mjs',
+    'transition.mjs',
+    'windows.mjs',
+    'startup.ps1',
     'images.mjs',
     'judge.mjs',
     'monitor.mjs',
@@ -72,5 +76,17 @@ function stageExtension(destination) {
 module.exports = { buildBank, stageExtension };
 if (require.main === module) {
   if (!process.argv[2]) throw Error('Specify a fresh staging folder');
-  stageExtension(process.argv[2]);
+  if (process.argv[3] === '--embed') {
+    const tmp = fs.mkdtempSync(join(require('node:os').tmpdir(), 'inspection-native-'));
+    try {
+      const dir = join(tmp, 'bundle');
+      stageExtension(dir);
+      const files = Object.fromEntries(
+        fs.readdirSync(dir).map((file) => [file, fs.readFileSync(join(dir, file), 'utf8')]),
+      );
+      fs.writeFileSync(process.argv[2], JSON.stringify(files));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  } else stageExtension(process.argv[2]);
 }

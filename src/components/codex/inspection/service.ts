@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
+  BackendState,
   PlanPreview,
   OrderResult,
   Transfers,
@@ -14,6 +15,7 @@ import type {
 
 export function request<
   T extends
+    | BackendState
     | PlanPreview
     | OrderResult
     | Transfers

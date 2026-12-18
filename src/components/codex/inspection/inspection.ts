@@ -204,7 +204,9 @@ export type Order = {
   shipped?: string;
 };
 export type OrderResult = { result: 'saved' | 'existing'; version: string };
+export type BackendState = { state: 'original' | 'merged' | 'pending' | 'complete' };
 export type Query =
+  | { kind: 'backend'; action: 'status' | 'merge' | 'restore' | 'backup'; confirmed: boolean }
   | { kind: 'previewPlan'; version: string; plan: Plan; interval: number }
   | { kind: 'appendOrder'; account: string; order: Order; version: string; confirmed: true }
   | { kind: 'transfers' }

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 mod projection;
 mod orders;
+mod backend;
 mod personal;
 mod sms;
 mod recovery;
@@ -26,6 +27,7 @@ type Result<T> = std::result::Result<T, &'static str>;
 pub enum Query {
     Pool {},
     Transfers {},
+    Backend {action:String,confirmed:bool},
     AppendOrder {account:String,version:String,order:orders::Order,confirmed:bool},
     CreateJob {email:String,confirmed:bool},
     JobAction {id:Uuid,action:String,updated:i64,confirmed:bool},
@@ -447,7 +449,7 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                 .timeout(Duration::from_secs(90)).json(&body),16*1024*1024).await?;
             pool_view(&response)
         }
-        Query::AppendOrder {..} => Err("denied"),
+        Query::Backend {..} | Query::AppendOrder {..} => Err("denied"),
         Query::PreviewPlan {version,plan,interval} => {
             let view=pool_view(&get("/api/pool").await?)?;
             let ext=&view["quality"]["inspection"];
@@ -676,8 +678,11 @@ pub async fn codex_inspection(
     if let Some(root) = std::env::var_os("COCKPIT_INSPECTION_BRIDGE") {
         return personal::read(query, std::path::Path::new(&root)).await;
     }
+    if let Query::Backend {action,confirmed}=&query {
+        return backend::handle(action,*confirmed).await;
+    }
     if let Query::AppendOrder {account,version,order,confirmed} = &query {
-        if !confirmed { return Err("invalid"); }
+        if !*confirmed { return Err("invalid"); }
         let _guard=WRITE.try_lock().map_err(|_|"changed")?;
         return orders::append(account,version,order);
     }

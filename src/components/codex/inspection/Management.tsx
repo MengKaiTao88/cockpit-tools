@@ -1,3 +1,4 @@
+import { BackendControls } from './BackendControls';
 import { save } from '@tauri-apps/plugin-dialog';
 import { invoke } from '@tauri-apps/api/core';
 import { Activity } from './Activity';
@@ -107,6 +108,7 @@ function Dashboard({ source, openTwoFactor }: { source: DirectorySource; openTwo
         <Activity data={data} />
       ) : tab === '连接与安全' ? (
         <>
+          {tasks && !tasks.readOnly && pool && !pool.readOnly && <BackendControls />}
           <p>工作台 · {tasks ? (tasks.readOnly ? '只读' : '已连接') : '无法连接，请检查本机服务'}</p>
           <p>
             助手扩展 ·{' '}

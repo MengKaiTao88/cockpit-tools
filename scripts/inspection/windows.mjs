@@ -1,0 +1,256 @@
+import { createHash, randomBytes, verify, X509Certificate } from 'node:crypto';
+import { readFile, writeFile, access, mkdir, rename, rm } from 'node:fs/promises';
+import { createRequire, registerHooks } from 'node:module';
+import { dirname, join, resolve, basename } from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { prepareSources } from './host.mjs';
+import { transition, backup, verifyBackup } from './transition.mjs';
+import { loadBank } from './entry.mjs';
+
+const run = promisify(execFile);
+const here = dirname(fileURLToPath(import.meta.url));
+const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
+export function idle(status) {
+  const q = status.pool?.qualityMonitor,
+    a = status.pool?.authMonitor;
+  return (
+    status.sourceReady === true &&
+    a?.running === false &&
+    !a.pendingCount &&
+    q?.running === false &&
+    !q.queuedCount &&
+    Array.isArray(status.jobs) &&
+    status.jobs.every(
+      (job) =>
+        !job.browserActive &&
+        !job.smsAutomationActive &&
+        job.transfer?.status !== 'importing' &&
+        ['completed', 'failed', 'canceled', 'resume_available', 'reauth_required'].includes(job.status),
+    ) &&
+    Array.isArray(q.records) &&
+    q.records.every(
+      (r) => !r.checking && !r.queued && !['restore_pending', 'remove_pending'].includes(r.phase),
+    )
+  );
+}
+async function get(port, path, headers = {}) {
+  const response = await fetch('http://127.0.0.1:' + port + '/api/' + path, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+    headers,
+  });
+  if (!response.ok) throw Error('offline');
+  return response.json();
+}
+async function snapshot() {
+  const [a, b] = await Promise.all([get(4401, 'bootstrap'), get(4399, 'bootstrap')]);
+  const status = await get(4401, 'status', { 'x-assistant-token': a.token });
+  const web = await get(4399, 'jobs?page=1', { 'x-console-token': b.token });
+  if (!Array.isArray(web.jobs) || web.pagination?.page !== 1 || web.pagination.total !== status.jobs?.length)
+    throw Error('stale');
+  return { ...status, jobs: [...status.jobs, ...web.jobs] };
+}
+function protect(key) {
+  return new Promise((resolve, reject) => {
+    const ps = execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-File', join(here, 'startup.ps1'), 'Protect'],
+      { windowsHide: true, timeout: 20000 },
+      (err, text) => {
+        if (err || text.length < 64) reject(Error('vault'));
+        else resolve(text);
+      },
+    );
+    ps.stdin.on('error', reject);
+    ps.stdin.end(key.toString('base64') + '\n');
+  });
+}
+async function checkReceipt() {
+  const base = join(process.env.LOCALAPPDATA, 'CockpitInspection', 'full-v1');
+  const signed = JSON.parse(await readFile(join(base, 'current.json'), 'utf8'));
+  const cert = new X509Certificate(await readFile(join(base, 'local.cer')));
+  if (!verify('sha256', Buffer.from(signed.body), cert.publicKey, Buffer.from(signed.signature, 'base64')))
+    throw Error('signature');
+  const meta = JSON.parse(signed.body);
+  if (
+    !/^[1-9]\d{0,14}$/.test(meta.run) ||
+    meta.channel !== 'full-v1' ||
+    meta.arch !== 'windows-x64' ||
+    meta.bridge !== 1
+  )
+    throw Error('version');
+  const exe = join(base, 'versions', String(meta.run), 'cockpit-tools.exe');
+  if (resolve(exe) !== resolve(process.argv[3]) || hash(await readFile(exe)) !== meta.sha256)
+    throw Error('binary');
+  return meta;
+}
+async function launch(action) {
+  if (process.platform !== 'win32' || !['merge', 'restore', 'backup'].includes(action) || !registerHooks)
+    throw Error('unsupported');
+  const meta = await checkReceipt();
+  const root = join(process.env.LOCALAPPDATA, 'toSub2');
+  const state = join(root, 'inspection-transitions');
+  const addon = join(root, 'cockpit-addon');
+  const stores = [join(root, 'data'), join(addon, 'data')];
+  const script = join(root, 'tools', 'node_modules', 'pm2', 'bin', 'pm2');
+  const names = ['tosub2', 'cockpit-auto-login'];
+  const current = 'cockpit-inspection';
+  const env = { ...process.env, PM2_HOME: join(root, 'pm2') };
+  delete env.COCKPIT_ASSISTANT_AUTOSTART;
+  const pm = async (...args) =>
+    (
+      await run(process.execPath, [script, ...args], {
+        cwd: root,
+        env,
+        windowsHide: true,
+        timeout: 60000,
+        maxBuffer: 8 * 1024 * 1024,
+      })
+    ).stdout;
+  const ps = async (name) =>
+    run('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(here, 'startup.ps1'), name], {
+      windowsHide: true,
+      timeout: 30000,
+    });
+  const sources = await Promise.all(
+    [join(root, 'app', 'src', 'console-server.mjs'), join(addon, 'server.mjs')].map((p) =>
+      readFile(p, 'utf8'),
+    ),
+  );
+  prepareSources(sources, ['a', 'b']);
+  const require = createRequire(import.meta.url);
+  require('@resvg/resvg-js');
+  if (!(await loadBank())) throw Error('package');
+  await mkdir(state, { recursive: true });
+  const key = randomBytes(32);
+  const system = { root: state, stores, key };
+  const shield = await protect(key);
+  await writeFile(join(state, hash(key) + '.dpapi'), shield, { flag: 'wx', mode: 0o600 });
+  const file = join(here, 'local-host.json');
+  await writeFile(file, JSON.stringify({ digests: sources.map(hash), run: meta.run }), { flag: 'wx' });
+  const processes = async () => JSON.parse(await pm('jlist')).filter((p) => p.pm2_env.status === 'online');
+  const running = await processes();
+  const merged = running.find((p) => p.name === current);
+  const active = merged ? dirname(merged.pm2_env.pm_exec_path) : 'original';
+  const expected = join(addon, 'inspection', 'managed');
+  if (merged && (dirname(active) !== expected || basename(merged.pm2_env.pm_exec_path) !== 'host.mjs'))
+    throw Error('foreign process');
+  if (names.filter((n) => running.some((p) => p.name === n)).length !== (merged ? 0 : 2))
+    throw Error('mixed mode');
+  if (!merged) {
+    for (const [index, path] of [
+      join(root, 'run-server.mjs'),
+      join(addon, 'server-inspection.mjs'),
+    ].entries())
+      if (running.find((p) => p.name === names[index])?.pm2_env.pm_exec_path !== path)
+        throw Error('foreign process');
+  }
+  const next = action === 'restore' ? 'original' : here;
+  if (action === 'backup') {
+    if (!idle(await snapshot())) throw Error('busy');
+    const copy = await backup(system);
+    await verifyBackup(copy, key);
+
+    return;
+  }
+  const startup = join(state, 'original-startup');
+  if (!merged) {
+    try {
+      await access(startup);
+    } catch {
+      await ps('Backup');
+    }
+  } else await access(startup);
+  const original = [join(root, 'ecosystem.config.cjs'), join(addon, 'ecosystem.config.cjs')];
+  const start = async (which) => {
+    if (which === 'original') {
+      for (const config of original) await pm('startOrRestart', config, '--update-env');
+    } else
+      await pm(
+        'start',
+        join(which, 'host.mjs'),
+        '--name',
+        current,
+        '--interpreter',
+        process.execPath,
+        '--shutdown-with-message',
+        '--kill-timeout',
+        '30000',
+      );
+  };
+  const stop = async (which) => {
+    const live = JSON.parse(await pm('jlist'));
+    for (const name of which === 'original' ? [...names].reverse() : [current]) {
+      if (live.some((p) => p.name === name)) await pm('delete', name);
+    }
+  };
+  const healthy = async (which) => {
+    for (let i = 0; i < 20; i++) {
+      try {
+        const after = await snapshot();
+        if (
+          after.sourceReady &&
+          after.pool?.qualityMonitor?.inspection?.schema === 2 &&
+          (which === 'original' || after.pool.qualityMonitor.inspection.benchmarks?.includes('cockpitMixed'))
+        )
+          return true;
+      } catch {}
+      await delay(750);
+    }
+    return false;
+  };
+  const updateStartup = async (which) => {
+    if (which !== 'original') {
+      const bootstrap =
+        'const {execFileSync}=require("node:child_process");process.env.PM2_HOME=' +
+        JSON.stringify(env.PM2_HOME) +
+        ';execFileSync(process.execPath,' +
+        JSON.stringify([
+          script,
+          'start',
+          join(which, 'host.mjs'),
+          '--name',
+          current,
+          '--interpreter',
+          process.execPath,
+          '--shutdown-with-message',
+          '--kill-timeout',
+          '30000',
+        ]) +
+        ',{windowsHide:true,stdio:"ignore"});';
+      await writeFile(join(state, 'start.cjs.tmp'), bootstrap);
+      await rename(join(state, 'start.cjs.tmp'), join(state, 'start.cjs'));
+    }
+    await ps(which === 'original' ? 'Original' : 'Unified');
+    await pm('save');
+    if (which === 'original') await rm(join(state, 'unified.flag'), { force: true });
+    else await writeFile(join(state, 'unified.flag'), String(meta.run));
+  };
+  await transition(
+    {
+      ...system,
+      start,
+      stop,
+      healthy,
+      startup: updateStartup,
+      check: async () => ({
+        verified: (await checkReceipt()).sha256 === meta.sha256,
+        active,
+        busy: !idle(await snapshot()),
+      }),
+    },
+    next,
+  );
+}
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    await launch(process.argv[2]);
+    console.log('complete');
+  } catch {
+    console.error('Operation not confirmed. Verify runtime, backup, service state and signature.');
+    process.exitCode = 1;
+  }
+}

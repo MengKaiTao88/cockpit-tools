@@ -104,6 +104,7 @@ let finishCheck,
   badJob = false,
   detailError = false,
   smsRead = false;
+const transitions = [];
 const maskedExports = [];
 const orders = [];
 const configurations = [];
@@ -156,6 +157,10 @@ window.__TAURI_INTERNALS__ = {
     reads++;
     const q = args.query;
     if (q.kind === 'previewPlan') return { targets: 1, next: 2400000 };
+    if (q.kind === 'backend') {
+      if (q.action !== 'status') transitions.push(q);
+      return { state: q.action === 'status' ? 'original' : 'complete' };
+    }
     if (q.kind === 'appendOrder') {
       orders.push(q);
       if (q.order.id === 'ERR-2') throw 'changed';
@@ -1058,6 +1063,18 @@ async function exercise() {
       JSON.parse(maskedExports[0]).length === 1 &&
       !maskedExports[0].includes('@'),
     'masked account export',
+  );
+  await click('关闭抽屉');
+  await click('管理与诊断');
+  await click('连接与安全');
+  await click('切换到统一后台');
+  check(!transitions.length && has('加密备份'), 'no pre-consent switch');
+  await click('暂不切换');
+  await click('备份后台数据');
+  await click('确认执行');
+  check(
+    transitions.length === 1 && transitions[0].action === 'backup' && transitions[0].confirmed,
+    'confirmed backup only',
   );
   await click('关闭抽屉');
   document.body.dataset.test = 'passed';

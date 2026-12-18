@@ -30,7 +30,36 @@ fn link_swift_package_products(package_name: &str) {
     println!("cargo:rustc-link-search=native={}", products_dir.display());
 }
 
+// Ship the helper inside the verified executable. The launcher's allowlist and
+// the signed full-v1 file manifest stay unchanged. Never include a local install.
+fn inspection_bundle() {
+    use std::{env, fs, path::PathBuf, process::Command};
+    let output = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("inspection.json");
+    let meta = "../src/components/codex/inspection/build.json";
+    println!("cargo:rerun-if-changed={meta}");
+    println!("cargo:rerun-if-changed=../scripts/inspection");
+    println!("cargo:rerun-if-changed=../src/components/codex/pelican");
+    if env::var("PROFILE").as_deref() == Ok("release")
+        && env::var("TARGET").unwrap().contains("windows")
+        && fs::read_to_string(meta)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .is_some_and(|v| v["channel"] == "full-v1")
+    {
+        assert!(Command::new("node")
+            .arg("../scripts/inspection/build-bank.cjs")
+            .arg(output)
+            .arg("--embed")
+            .status()
+            .expect("prepare inspection bundle")
+            .success());
+    } else {
+        fs::write(output, "{}").expect("inspection placeholder");
+    }
+}
+
 fn main() {
+    inspection_bundle();
     println!("cargo:rerun-if-changed=build.rs");
     // Build-script cfg describes the host, not the binary being linked. Reserve
     // 8 MiB for the Windows MSVC host application even when cross-compiling.

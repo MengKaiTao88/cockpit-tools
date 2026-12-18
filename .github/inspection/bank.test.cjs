@@ -11,6 +11,20 @@ test('isolated helper loads Cockpit questions and the matching original grader',
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const dir = join(root, 'inspection');
   stageExtension(dir);
+  const runtime = await import(pathToFileURL(join(dir, 'windows.mjs')));
+  const web = [{ status: 'completed' }];
+  const pool = { authMonitor: { running: false }, qualityMonitor: { running: false, records: [] } };
+  assert.equal(runtime.idle({ sourceReady: true, pool, jobs: web }), true);
+  assert.equal(runtime.idle({ sourceReady: true, pool, jobs: [{ status: 'working' }] }), false);
+  assert.equal(
+    runtime.idle({
+      sourceReady: true,
+      pool,
+      jobs: [{ status: 'completed', transfer: { status: 'importing' } }],
+    }),
+    false,
+  );
+  assert.equal(runtime.idle({ pool, jobs: [] }), false);
   assert.throws(() => stageExtension(dir), { code: 'EEXIST' });
   assert.ok(fs.statSync(join(dir, 'benchmarkNotices.json')).size);
   const { loadBank } = await import(pathToFileURL(join(dir, 'entry.mjs')));
