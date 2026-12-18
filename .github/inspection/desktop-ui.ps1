@@ -115,7 +115,7 @@ try {
     Wait-Control 'WebView document' { Find-Controls Document | Select-Object -First 1 } | Out-Null
     $qualityTab = '^(智力巡检|Model quality)$'
     $entry = '^(智力巡检|Model quality|自动巡检|Automatic checks)$'
-    $home = '^(账号总览|Overview)$'
+    $overviewTab = '^(账号总览|Overview)$'
     Wait-Control 'navigation' {
         (Find-NamedControl Button $entry) -or (Find-NamedControl Button '^Codex$')
     } | Out-Null
@@ -124,7 +124,7 @@ try {
     $tabbed = [bool](Find-NamedControl Button $qualityTab)
     if ($tabbed) {
         $entry = $qualityTab
-        foreach ($tab in $home,'^(掉线恢复|Recovery)$','^(登录任务|Login tasks)$') {
+        foreach ($tab in $overviewTab,'^(掉线恢复|Recovery)$','^(登录任务|Login tasks)$') {
             Wait-Control 'Codex workspace tabs' { Find-NamedControl Button $tab } | Out-Null
         }
     }
@@ -134,7 +134,7 @@ try {
         if (!$tabbed) { Select-Button 'offline task menu' '/ (登录任务|Login tasks)$' }
         Select-Button 'offline tasks' '^(登录任务|Login tasks)$'
         Assert-Text 'workbench unavailable' @('本机服务暂时无法连接')
-        if ($tabbed) { Select-Button 'return from offline tasks' $home }
+        if ($tabbed) { Select-Button 'return from offline tasks' $overviewTab }
         Test-OfficialControls
         exit 0
     }
@@ -174,7 +174,7 @@ try {
         Assert-Text 'pending retest' @('视觉 3/10', '待复测', '连续异常 1')
         Show-Evidence 1
         if ($embedded) { Select-Button 'close evidence' $dismissDrawer }
-        if ($tabbed) { Select-Button 'leave quality' $home }
+        if ($tabbed) { Select-Button 'leave quality' $overviewTab }
         else { Select-Button 'close' '^收起面板$' }
         Select-Button 'reload quality' $entry
         if ($embedded) { Select-Button 'reopen member' $historyButton }
@@ -215,7 +215,7 @@ try {
     if ($embedded) { Select-Button 'SMS record' '^(接码记录|SMS record)$' }
     Assert-Text 'SMS report' @('发送请求已受理|短信请求已受理', '等待短信超时', '送达情况未知')
     if ($tabbed) {
-        Select-Button 'return from tasks' $home
+        Select-Button 'return from tasks' $overviewTab
         Wait-Control 'official test entry' { Find-NamedControl Button '^(账号测智|Account tests)$' } | Out-Null
     } else { Select-Button 'close tasks' '^收起面板$' }
     Write-Output 'Installed UI passed via Windows accessibility controls'

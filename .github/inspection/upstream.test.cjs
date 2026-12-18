@@ -79,3 +79,24 @@ test('preview never inherits a release endpoint or updater signing mode', () => 
   assert.throws(() => preview({ ...config, plugins: { updater: { endpoints: ['https://example.invalid'] } } }));
   assert.throws(() => preview({ ...config, bundle: { createUpdaterArtifacts: true } }));
 });
+
+test('desktop smoke script parses and does not assign read-only PowerShell variables',
+  {skip: process.platform !== 'win32'}, () => {
+    const {execFileSync} = require('node:child_process');
+    execFileSync('pwsh.exe', ['-NoProfile','-NonInteractive','-Command', `
+      $ErrorActionPreference = 'Stop'
+      $errorsFound = @()
+      $scriptAst = [Management.Automation.Language.Parser]::ParseFile(
+        (Resolve-Path './desktop-ui.ps1'), [ref]$null, [ref]$errorsFound)
+      if ($errorsFound) { throw $errorsFound[0] }
+      $assignments = $scriptAst.FindAll({
+        param($node)
+        $node -is [Management.Automation.Language.AssignmentStatementAst]
+      }, $true)
+      $reserved = @(Get-Variable | Where-Object { $_.Options -match 'Constant|ReadOnly' } | ForEach-Object Name)
+      foreach ($assignment in $assignments) {
+        $targetName = $assignment.Left.VariablePath.UserPath
+        if ($targetName -and $targetName -in $reserved) { throw "Reserved variable at line $($assignment.Extent.StartLineNumber)" }
+      }
+    `], { cwd: __dirname, windowsHide: true, timeout: 15000 });
+  });
