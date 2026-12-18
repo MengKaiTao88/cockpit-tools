@@ -10,6 +10,9 @@ use uuid::Uuid;
 mod projection;
 mod personal;
 mod sms;
+mod recovery;
+mod tasks;
+static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +24,11 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Query {
     Pool {},
+    CreateJob {email:String,confirmed:bool},
+    JobAction {id:Uuid,action:String,updated:i64,confirmed:bool},
+    SmsProvider {provider:String,action:String,key:Option<String>,confirmed:bool},
+    Judge { version:String, source:String, model:String, test:bool, confirmed:bool },
+    Recovery {original:Value,settings: recovery::Settings, enabled:bool,check:bool, confirmed:bool},
     Jobs {
         page: u16,
     },
@@ -28,6 +36,7 @@ pub enum Query {
         id: Uuid,
     },
     SmsSettings {},
+    SmsPolicy {original:sms::Strategy, policy:sms::Strategy, confirmed:bool},
     RestrictSms {
         original: sms::Limits,
         limits: sms::Limits,
@@ -296,6 +305,7 @@ fn pool_view(pool: &Value) -> Result<Value> {
     quality["settings"] = settings;
     quality["inspection"] = json!(projection::extension(&q["inspection"]));
     let mut auth = monitor(&pool["authMonitor"], auth_record)?;
+    recovery::project(&pool["authMonitor"], &mut auth);
     auth["maxAttempts"] = json!(pool["authMonitor"]["settings"]["maxAttempts"].as_u64());
     Ok(
         json!({"connected":pool["connected"].as_bool().ok_or(INCOMPATIBLE)?,
@@ -360,7 +370,7 @@ async fn read(request: RequestBuilder, limit: usize) -> Result<Value> {
 impl Query {
     fn service(&self) -> (&'static str, &'static str) {
         match self {
-            Self::Jobs { .. } | Self::Detail { .. } | Self::SmsSettings {}
+            Self::CreateJob { .. } | Self::JobAction { .. } | Self::SmsProvider { .. } | Self::Jobs { .. } | Self::Detail { .. } | Self::SmsSettings {} | Self::SmsPolicy {..}
             | Self::RestrictSms { .. } | Self::StopSms { .. } => ("http://127.0.0.1:4399", "x-console-token"),
             _ => ("http://127.0.0.1:4401", "x-assistant-token"),
         }
@@ -387,8 +397,32 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
         )
     };
     match query {
+        action @ (Query::CreateJob{..}|Query::JobAction{..}|Query::SmsProvider{..})=>{
+           tasks::execute(action,&client,origin,token).await
+        }
+        Query::Judge {version,source,model,test,confirmed} => {
+            let _guard = WRITE.try_lock().map_err(|_| "changed")?;
+            if !confirmed {return Err("consent")}
+            if !matches!(source.as_str(),"local"|"preset") || !valid_model(&model) || model.len()>96 {return Err("invalid")}
+            let view=pool_view(&get("/api/pool").await?)?;
+            let ext=&view["quality"]["inspection"];
+            if ext["judge"].is_null() || ext["version"]!=version {return Err("changed")}
+            let body=json!({"type":if test {"testJudge"} else {"saveJudge"},"source":source,"model":model,"confirmed":true,"version":version});
+            let reply=read(client.post(format!("{origin}/api/inspection")).header(header,token)
+                    .timeout(Duration::from_secs(45)).json(&body),16*1024*1024).await?;
+            if test {Ok(projection::visual(&reply))} else {pool_view(&reply)}
+        }
+        Query::Recovery {original,settings,enabled,check,confirmed} => {
+            let _guard = WRITE.try_lock().map_err(|_| "changed")?;
+            let view=pool_view(&get("/api/pool").await?)?;
+            let body=recovery::body(&view,&original,settings,enabled,check,confirmed)?;
+            // The host forces a tick on enabled POST. Manual checks must preserve the entire plan.
+            let response=read(client.post(format!("{origin}/api/pool/auth-monitor")).header(header,token)
+                .timeout(Duration::from_secs(90)).json(&body),16*1024*1024).await?;
+            pool_view(&response)
+        }
         Query::Pool {} => pool_view(&get("/api/pool").await?),
-        action @ (Query::SmsSettings {} | Query::RestrictSms { .. } | Query::StopSms { .. }) => {
+        action @ (Query::SmsSettings {} | Query::SmsPolicy {..} | Query::RestrictSms { .. } | Query::StopSms { .. }) => {
             sms::execute(action, &client, origin, token, &bootstrap).await
         }
         Query::Jobs { page } => {
@@ -435,7 +469,6 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
         | Query::RetryImport { .. }
         | Query::Reconcile { .. }
         | Query::Authorize { .. }) => {
-            static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
             let _guard = WRITE.try_lock().map_err(|_| "changed")?;
             let pool = get("/api/pool").await?;
             let view = pool_view(&pool)?;

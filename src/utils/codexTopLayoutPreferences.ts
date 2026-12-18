@@ -14,13 +14,16 @@ export const CODEX_TOP_TAB_LIMIT = 5;
 
 export const CODEX_TOP_LAYOUT_TABS: CodexTab[] = [
   'overview',
+  'quota-history',
+  'quality',
+  'auth',
+  'jobs',
   'providers',
   'wakeup',
   'instances',
   'sessions',
   'proxy',
   'top-layout',
-  'quota-history',
 ];
 
 export function createDefaultCodexTopLayout(availableTabs: CodexTab[] = CODEX_TOP_LAYOUT_TABS): CodexTopLayoutPreference {

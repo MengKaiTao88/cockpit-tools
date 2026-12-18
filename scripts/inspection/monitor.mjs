@@ -56,7 +56,10 @@ function plan(settings, mode, row, makeChallenge) {
   if (mode === 'drawing') return questions;
   if (settings.bankMode !== 'custom') {
     for (let i = 0; i < 3; i++)
-      questions.push({ ...makeChallenge(row.accountId + ':' + row.generation, row.sequence++), builtin: true });
+      questions.push({
+        ...makeChallenge(row.accountId + ':' + row.generation, row.sequence++),
+        builtin: true,
+      });
   }
   if (settings.bankMode !== 'builtin') {
     for (const q of settings.questions.filter((q) => q.enabled)) questions.push({ ...q, builtin: false });
@@ -71,7 +74,12 @@ async function measure(host, row, policy, runId, signal) {
   const probe = async (q) => {
     const deadline = AbortSignal.timeout(settings.questionTimeoutSeconds * 1000);
     try {
-      const result = await monitor.adapter.probe(row.accountId, settings, q, AbortSignal.any([signal, deadline]));
+      const result = await monitor.adapter.probe(
+        row.accountId,
+        settings,
+        q,
+        AbortSignal.any([signal, deadline]),
+      );
       if (deadline.aborted) return { kind: 'error', reason: 'timeout' };
       return result;
     } catch {
@@ -122,7 +130,7 @@ async function measure(host, row, policy, runId, signal) {
 }
 
 export function attach(host) {
-  const { monitor, auth, provider, nextScheduledAt } = host;
+  const { monitor, auth, nextScheduledAt } = host;
   if (monitor.inspectionAttached) throw Error('already_attached');
   monitor.inspectionAttached = true;
   const original = monitor.runAccount.bind(monitor);
@@ -141,7 +149,14 @@ export function attach(host) {
   const settings = () => monitor.state.settings;
   const config = () => monitor.state.inspection;
   const version = () =>
-    hash([monitor.state.revision, settings(), config(), provider?.identity, monitor.state.enabled, targets()]);
+    hash([
+      monitor.state.revision,
+      settings(),
+      config(),
+      host.provider?.identity,
+      monitor.state.enabled,
+      targets(),
+    ]);
   const blocked = (id) => {
     const record = auth.state.records[id];
     return (
@@ -170,7 +185,8 @@ export function attach(host) {
       version: version(),
       initialized: !!config(),
       policy: config()?.policy || initial(settings()),
-      provider: provider?.label || null,
+      judge: host.judge?.info,
+      provider: host.provider?.label || null,
       needsReview: !!config() && !compatible(),
       targets: targets().length,
       scopeChanged: !!config() && targets().some((id) => !config().scope?.includes(id)),
@@ -182,7 +198,7 @@ export function attach(host) {
       validPolicy(config()?.policy) &&
       config().revision === monitor.state.revision &&
       config().settingsHash === hash(settings()) &&
-      (!config().policy.vision || (!!provider && config().recipient === hash(provider.identity)))
+      (!config().policy.vision || (!!host.provider && config().recipient === hash(host.provider.identity)))
     );
   }
   function monitored(row) {
@@ -193,7 +209,7 @@ export function attach(host) {
       !validPolicy(policy) ||
       typeof enabled !== 'boolean' ||
       !edit ||
-      (policy.vision && !provider) ||
+      (policy.vision && !host.provider) ||
       monitor.pending ||
       monitor.manualQueue.size ||
       executing.size ||
@@ -244,7 +260,7 @@ export function attach(host) {
       scope: targets(),
       revision: monitor.state.revision + 1,
       settingsHash: hash({ ...settings(), ...patch }),
-      recipient: policy.vision ? hash(provider.identity) : null,
+      recipient: policy.vision ? hash(host.provider.identity) : null,
     };
     try {
       await monitor.configure({ enabled, settings: patch });
@@ -286,7 +302,10 @@ export function attach(host) {
     const members = Array.isArray(snapshot) ? snapshot : snapshot?.members;
     if (!Array.isArray(members)) throw Error('unavailable');
     const found = members.filter((m) => m.sourceAccountId === row.accountId);
-    if (found.length > 1 || (found.length && (found[0].accountId !== row.memberId || found[0].mode !== 'codex')))
+    if (
+      found.length > 1 ||
+      (found.length && (found[0].accountId !== row.memberId || found[0].mode !== 'codex'))
+    )
       throw Error('review');
     const member = found[0];
     row.phase = member ? (member.paused ? 'manual_pause' : 'active') : 'manual_removed';
@@ -306,6 +325,19 @@ export function attach(host) {
       throw Error('changed');
     writing = true;
     try {
+      if (body.type === 'saveJudge' || body.type === 'testJudge') {
+        if (
+          !host.judge ||
+          monitor.pending ||
+          monitor.manualQueue.size ||
+          executing.size ||
+          monitor.activeChecks.size
+        )
+          throw Error('changed');
+        if (body.type === 'testJudge') return await host.judge.run(body);
+        await host.judge.save(body);
+        return;
+      }
       if (body.type === 'authorize') return await imports.claim(body.accountId);
       if (body.type === 'reconcile' && monitor.pool.connected)
         return await reconcile(monitor.state.records[body.accountId], body.previous);
@@ -463,7 +495,8 @@ export function attach(host) {
         after.policy !== fresh.policy;
       if (stale) {
         Object.assign(result, { result: 'ungraded', reason: 'stale_result' });
-        if (result.visual) result.visual = { reason: 'stale_result', at: now, hasImage: result.visual.hasImage };
+        if (result.visual)
+          result.visual = { reason: 'stale_result', at: now, hasImage: result.visual.hasImage };
       }
       Object.assign(entry, result, { at: now, durationMs: now - startedAt });
       row.lastCheckedAt = now;

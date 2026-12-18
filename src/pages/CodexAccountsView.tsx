@@ -150,7 +150,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
     if (activeTab === 'proxy') {
       openProxyManagement({ section: 'accounts', platform: 'codex' });
       setActiveTab('overview');
-    } else if (!isInspectionTab(activeTab) && !pageRegistry.some(page => page.id === activeTab)) setActiveTab('overview');
+    } else if (!pageRegistry.some(page => page.id === activeTab)) setActiveTab('overview');
   }, [activeTab, pageRegistry, setActiveTab]);
   useEffect(() => {
     const openPage = (event: Event) => {

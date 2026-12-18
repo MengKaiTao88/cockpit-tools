@@ -1,5 +1,3 @@
-import type { CodexTab } from '../../CodexOverviewTabsHeader';
-
 export const inspectionTabs = ['quality', 'auth', 'jobs'] as const;
 export type View = (typeof inspectionTabs)[number];
 
@@ -7,14 +5,6 @@ export function isInspectionTab(tab: string): tab is View {
   return inspectionTabs.some((id) => id === tab);
 }
 
-// The five built-in slots and the user's More menu are persisted by Cockpit.
-export function withInspectionTabs(order: CodexTab[], placement: Partial<Record<CodexTab, 'top' | 'more'>>) {
-  const tabs = order.filter((tab) => !isInspectionTab(tab));
-  const quota = tabs.indexOf('quota-history');
-  const more = tabs.findIndex((tab) => placement[tab] === 'more');
-  const at = quota >= 0 && placement['quota-history'] !== 'more' ? quota + 1 : more < 0 ? tabs.length : more;
-  return [...tabs.slice(0, at), ...inspectionTabs, ...tabs.slice(at)];
-}
 export type Policy = {
   mode: 'objective' | 'drawing' | 'both';
   vision: boolean;
@@ -28,7 +18,9 @@ export type Policy = {
   recoveryMinutes: number;
   questionTimeoutSeconds: number;
 };
+export type JudgeSource = 'local' | 'preset';
 export type Extension = {
+  judge?: { source: JudgeSource; preset: string | null };
   version: string;
   initialized: boolean;
   provider: string | null;
@@ -81,6 +73,13 @@ export type Settings = {
   degradeThreshold: number;
   hasHistory: boolean;
 };
+export type RecoverySettings = {
+  intervalSeconds: number;
+  cooldownSeconds: number;
+  maxAttempts: number;
+  requestTimeoutSeconds: number;
+  loginTimeoutSeconds: number;
+};
 type Monitor = {
   enabled: boolean;
   running: boolean;
@@ -121,9 +120,11 @@ export type Pool = Personal & {
     }[];
   };
   auth: Monitor & {
+    settings?: RecoverySettings;
     maxAttempts?: number;
     records: {
       attempts?: number;
+      lastLoginAt?: number;
       nextRetryAt?: number;
       recoveredAt?: number;
       ticket?: string;
@@ -155,13 +156,38 @@ export type Job = Personal & {
   failedCancellations?: number | null;
 };
 export type SmsLimits = { cents: number; attempts: number | null };
-export type SmsSettings = { providers: string[]; limits: SmsLimits };
+export type SmsPolicy = {
+  balanceRetrySeconds: number;
+  memoryFailureLimit: number;
+  priceOrder: 'asc' | 'desc';
+};
+export type SmsSettings = { policy?: SmsPolicy; providers: string[]; limits: SmsLimits };
 export type Jobs = Personal & { page: number; pages: number; jobs: Job[] };
+export type ProviderResult = { saved: boolean; connected?: boolean };
 export type Query =
+  | { kind: 'createJob'; email: string; confirmed: true }
+  | { kind: 'jobAction'; id: string; action: 'browser' | 'cancel'; updated: number; confirmed: true }
+  | {
+      kind: 'smsProvider';
+      provider: string;
+      action: 'status' | 'save' | 'delete' | 'test';
+      key?: string;
+      confirmed: boolean;
+    }
+  | { kind: 'judge'; source: JudgeSource; model: string; version: string; confirmed: true; test: boolean }
+  | {
+      kind: 'recovery';
+      original: { enabled: boolean; settings: RecoverySettings };
+      settings: RecoverySettings;
+      enabled: boolean;
+      check: boolean;
+      confirmed: true;
+    }
   | { kind: 'pool' }
   | { kind: 'jobs'; page: number }
   | { kind: 'detail'; id: string }
   | { kind: 'smsSettings' }
+  | { kind: 'smsPolicy'; original: SmsPolicy; policy: SmsPolicy; confirmed: true }
   | { kind: 'restrictSms'; original: SmsLimits; limits: SmsLimits; confirmed: true }
   | { kind: 'stopSms'; confirmed: true }
   | { kind: 'check'; account: string; previous: string | null; version: string; confirmed: boolean }
@@ -368,7 +394,11 @@ export function latestResult(row: Member) {
 }
 
 // A view never schedules checks. Wait for one read to settle before starting another.
-export function watch<T>(read: () => Promise<T>, accept: (data: T) => void, failed: (error: unknown) => void) {
+export function watch<T>(
+  read: () => Promise<T>,
+  accept: (data: T) => void,
+  failed: (error: unknown) => void,
+) {
   let closed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   async function refresh() {

@@ -1,7 +1,6 @@
-import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { ArrowUpRight, ChevronRight, RefreshCw, Search, type LucideIcon } from 'lucide-react';
+import { type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { ChevronRight, RefreshCw, Search, type LucideIcon } from 'lucide-react';
 import { labelText } from './labels';
-import { openWorkbench } from './service';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'blue' | '';
 export const toneClass = (tone: Tone) => (tone ? ' ci-' + tone : '');
@@ -64,7 +63,7 @@ export function Connected({ online = true, workbench = false }: { online?: boole
       <i className="ci-dot" />
       {online
         ? workbench
-          ? labelText('jobsOnline', '工作台已连接')
+          ? '任务服务已连接'
           : labelText('helperOnline', '助手已连接')
         : labelText('disconnected', '账号池未连接')}
     </Tag>
@@ -151,31 +150,15 @@ export function Refresh({ refresh }: { refresh: () => void }) {
   );
 }
 
-export function Workbench({
-  title = labelText('fallback', '备用工作台'),
-  primary = false,
-  icon = ArrowUpRight,
+export function Identity({
+  title,
+  subtitle,
+  tone = 'blue',
 }: {
-  title?: string;
-  primary?: boolean;
-  icon?: LucideIcon;
+  title: string;
+  subtitle: string;
+  tone?: Tone;
 }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <>
-      <Button
-        icon={icon}
-        kind={primary ? 'primary' : undefined}
-        onClick={() => void openWorkbench().catch(() => setFailed(true))}
-      >
-        {title}
-      </Button>
-      {failed && <span role="alert">请在浏览器中打开 http://127.0.0.1:4399/#login</span>}
-    </>
-  );
-}
-
-export function Identity({ title, subtitle, tone = 'blue' }: { title: string; subtitle: string; tone?: Tone }) {
   return (
     <span className="ci-name">
       <span aria-hidden className={'ci-avatar' + toneClass(tone)}>
@@ -210,12 +193,8 @@ export function Row({
     <button
       type="button"
       className={'ci-row' + (active ? ' ci-active' : '')}
-      onClick={(e) => {
-        select();
-        const area = e.currentTarget.closest('.ci-split');
-        if (area && area.clientWidth < 650)
-          requestAnimationFrame(() => area.querySelector('aside')?.scrollIntoView({ block: 'nearest' }));
-      }}
+      onClick={select}
+      aria-haspopup="dialog"
       aria-pressed={active}
       aria-label={title}
     >
@@ -289,7 +268,6 @@ export function Loading({ error, refresh }: { error?: string; refresh: () => voi
         <Button icon={RefreshCw} onClick={refresh}>
           {labelText('reconnect', '重新连接')}
         </Button>
-        <Workbench />
       </div>
     </div>
   ) : (

@@ -68,6 +68,13 @@ const monitor = {
   },
 };
 const api = attach({
+  judge: {
+    info: {source:'preset',preset:'mock.invalid / demo'},
+    async run(body){
+      if(body.model!=='demo'||body.source!=='preset')throw Error('invalid');
+      return {reason:'scored',score:7,parts:[3,2,1,1],findings:['complete'],source:'mock.invalid / demo',secret:'CANARY'};
+    },
+  },
   monitor,
   auth: { state: { records: {} } },
   makeChallenge: () => ({}),
@@ -90,7 +97,9 @@ const status = () =>
   api.project({
     connected: true,
     qualityMonitor: { running: false, enabled: monitor.state.enabled, settings, records: [structuredClone(row)] },
-    authMonitor: { enabled: false, running: false, records: [] },
+    authMonitor: { enabled: false, running: false, records: [], settings: {
+      intervalSeconds:30,cooldownSeconds:300,maxAttempts:3,requestTimeoutSeconds:20,loginTimeoutSeconds:180
+    } },
   });
 export const results = () => ({ probes, scores, row, settings, enabled: monitor.state.enabled });
 const limits = { maxPriceCny: 0.45, maxAttempts: null, unrelated: 'CANARY' };
@@ -107,6 +116,9 @@ export const server = http.createServer(async (req, res) => {
     if (req.method !== 'POST') return reply(405, {});
     let raw = '';
     for await (const chunk of req) raw += chunk;
+    if(req.url==='/api/jobs'&&raw==='{"email":"demo@example.invalid"}')return reply(201,{job:{
+      id:'12345678-0000-4000-8000-000000000001',email:'demo@example.invalid',status:'queued',secret:'CANARY'
+    }});
     if (req.url === '/api/sms-policy' && raw === '{"maxAttempts":2}' && limits.maxAttempts === null) {
       limits.maxAttempts = 2;
       return reply(200, limits);
@@ -124,7 +136,8 @@ export const server = http.createServer(async (req, res) => {
     for await (const chunk of req) data += chunk;
     const command = JSON.parse(data);
     if (command.type === 'image') return reply(200, { png: await api.image(command.accountId, command.runId) });
-    await api.command(command);
+    const result=await api.command(command);
+    if(command.type==='testJudge') return reply(200,result);
     reply(200, status());
   } catch {
     reply(409, {});

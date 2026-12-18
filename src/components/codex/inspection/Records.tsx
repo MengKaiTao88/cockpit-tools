@@ -6,7 +6,7 @@ import { ConfirmAction } from './ConfirmAction';
 import { estimate } from './PolicyFields';
 import { Drawings } from './Drawings';
 
-export const time = (at: number | null) => (at ? new Date(at).toLocaleString() : '暂无');
+export const time = (at?: number | null) => (at ? new Date(at).toLocaleString() : '暂无');
 
 export const stages: Record<string, string> = {
   dispatching: '任务创建中',

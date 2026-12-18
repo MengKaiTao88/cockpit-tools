@@ -68,6 +68,24 @@ impl Limits {
     }
 }
 
+#[derive(Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Strategy {
+    balance_retry_seconds: u16,
+    memory_failure_limit: u16,
+    price_order: String,
+}
+impl Strategy {
+    fn parse(value: &Value) -> Option<Self> {
+        serde_json::from_value::<Self>(value.clone())
+            .ok()
+            .filter(|s| {
+                (1..=3600).contains(&s.balance_retry_seconds)
+                    && (1..=1000).contains(&s.memory_failure_limit)
+                    && matches!(s.price_order.as_str(), "asc" | "desc")
+            })
+    }
+}
 pub(super) async fn execute(
     query: Query,
     client: &Client,
@@ -82,7 +100,34 @@ pub(super) async fn execute(
     match query {
         Query::SmsSettings {} => {
             let settings = current().await?;
-            Ok(json!({"providers": providers(bootstrap), "limits": Limits::parse(&settings)?}))
+            let mut result =
+                json!({"providers": providers(bootstrap), "limits": Limits::parse(&settings)?});
+            if let Some(policy) = Strategy::parse(&settings) {
+                result["policy"] = json!(policy);
+            }
+            Ok(result)
+        }
+        Query::SmsPolicy {
+            original,
+            policy,
+            confirmed: true,
+        } => {
+            let _guard = WRITE.try_lock().map_err(|_| "changed")?;
+            let before = current().await?;
+            if Strategy::parse(&before) != Some(original)
+                || Strategy::parse(&json!(policy)).as_ref() != Some(&policy)
+            {
+                return Err("changed");
+            }
+            let after = read(client.post(&url).header(header, token).json(&policy), 4096).await?;
+            if Strategy::parse(&after).as_ref() != Some(&policy)
+                || Limits::parse(&before)? != Limits::parse(&after)?
+            {
+                return Err("changed");
+            }
+            Ok(
+                json!({"providers": providers(bootstrap), "limits":Limits::parse(&after)?,"policy":policy}),
+            )
         }
         Query::RestrictSms {
             original,

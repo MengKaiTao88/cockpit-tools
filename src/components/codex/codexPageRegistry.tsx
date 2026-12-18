@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
-import { ChartNoAxesCombined, Clock3, FolderOpen, Globe2, Layers, PanelTop, Server } from 'lucide-react';
+import { labelText } from './inspection/labels';
+import { Brain, RefreshCw, ListChecks, ChartNoAxesCombined, Clock3, FolderOpen, Globe2, Layers, PanelTop, Server } from 'lucide-react';
 import type { CodexTab } from '../CodexOverviewTabsHeader';
 import { CodexIcon } from '../icons/CodexIcon';
 
@@ -9,12 +10,15 @@ export interface CodexRegisteredPage { id: CodexTab; label: string; icon: ReactN
 export function codexPageRegistry(t: TFunction): CodexRegisteredPage[] {
   return [
     { id: 'overview', label: t('overview.title'), icon: <CodexIcon className="tab-icon" /> },
+    { id: 'quota-history', label: t('codex.quotaHistory.title'), icon: <ChartNoAxesCombined className="tab-icon" /> },
+    { id: 'quality', label: labelText('quality', '智力巡检'), icon: <Brain className="tab-icon ci-nav-start" /> },
+    { id: 'auth', label: labelText('recovery', '掉线恢复'), icon: <RefreshCw className="tab-icon ci-nav-extra" /> },
+    { id: 'jobs', label: labelText('jobs', '登录任务'), icon: <ListChecks className="tab-icon ci-nav-extra" /> },
     { id: 'providers', label: t('codex.modelProviders.tab'), icon: <Server className="tab-icon" /> },
     { id: 'wakeup', label: t('codex.wakeup.tab'), icon: <Clock3 className="tab-icon" /> },
     { id: 'instances', label: t('instances.title'), icon: <Layers className="tab-icon" /> },
     { id: 'sessions', label: t('codex.sessionManager.title'), icon: <FolderOpen className="tab-icon" /> },
     { id: 'proxy', label: t('codex.proxy.management'), icon: <Globe2 className="tab-icon" /> },
     { id: 'top-layout', label: t('codex.more.topLayoutTitle'), icon: <PanelTop className="tab-icon" /> },
-    { id: 'quota-history', label: t('codex.quotaHistory.title'), icon: <ChartNoAxesCombined className="tab-icon" /> },
   ];
 }

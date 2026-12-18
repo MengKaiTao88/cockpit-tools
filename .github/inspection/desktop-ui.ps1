@@ -201,7 +201,11 @@ try {
         Select-Button 'plus entry' '/ (登录任务|Login tasks)$'
     }
     Select-Button 'login tasks' '^(登录任务|Login tasks)$'
-    Assert-Text 'masked list' @('d\*\*\*')
+    Wait-Control 'masked list' {
+        $visible = Read-VisibleText
+        if ($visible -match 'CANARY|@example\.invalid') { throw 'Unmasked fixture' }
+        ($visible -match 'd\*\*\*') -or (Find-NamedControl Button '^查看任务 · d\*\*\*')
+    } | Out-Null
     if ((Read-VisibleText) -match '接码管理') { throw 'Detail exposed in list' }
     if ($Reopen -eq 3) {
         if (Find-NamedControl Button '^(接码设置|接码平台|SMS platform)$') { throw 'Unexpected SMS controls' }
@@ -212,9 +216,16 @@ try {
         Wait-Control 'SMS settings collapsed' { !(Find-NamedControl Button '^保存限额$') } | Out-Null
     }
     if (!$tabbed) { Select-Button 'details' '^任务详情$' }
+    $taskDrawer = Wait-Control 'task list or legacy detail' {
+        if (Find-NamedControl Button '^查看任务 · ') { return 'drawer' }
+        if (Find-NamedControl Button '^(接码记录|SMS record|任务详情)$') { return 'legacy' }
+        if (!$embedded) { return 'legacy' }
+    }
+    if ($taskDrawer -eq 'drawer') { Select-Button 'open task' '^查看任务 · ' }
     if ($embedded) { Select-Button 'SMS record' '^(接码记录|SMS record)$' }
     Assert-Text 'SMS report' @('发送请求已受理|短信请求已受理', '等待短信超时', '送达情况未知')
     if ($tabbed) {
+        if ($taskDrawer -eq 'drawer') { Select-Button 'close task' $dismissDrawer }
         Select-Button 'return from tasks' $overviewTab
         Wait-Control 'official test entry' { Find-NamedControl Button '^(账号测智|Account tests)$' } | Out-Null
     } else { Select-Button 'close tasks' '^收起面板$' }

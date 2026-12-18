@@ -32,6 +32,10 @@ pub(super) fn extension(v: &Value) -> Option<Value> {
     }
     Some(
         json!({"version":digest(&v["version"])?,"initialized":v["initialized"].as_bool()?,
+        "judge": match v["judge"]["source"].as_str() {
+            Some(choice @ ("local"|"preset"))=>json!({"source":choice,"preset":source(&v["judge"]["preset"])}),
+            _=>Value::Null
+        },
         "policy":policy, "provider":source(&v["provider"]), "needsReview":v["needsReview"]==true,
         "scopeChanged":v["scopeChanged"]==true,"targets":v["targets"].as_u64()?}),
     )

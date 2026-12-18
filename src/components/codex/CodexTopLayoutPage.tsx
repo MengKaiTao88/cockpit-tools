@@ -110,10 +110,15 @@ export function CodexTopLayoutPage({
                       <ArrowDown size={14} />
                     </button>
                   </div>
-                  <span className={`codex-top-layout-location${isTop ? ' is-top' : ''}`}>
+                  <button
+                    type="button"
+                    style={{ border: 0, cursor: 'pointer' }}
+                    onClick={() => moveTab(index, (isTop ? CODEX_TOP_TAB_LIMIT : CODEX_TOP_TAB_LIMIT - 1) - index)}
+                    title={isTop ? t('codex.more.unpinTab', '移到更多') : t('codex.more.pinTab', '移至顶部，替换第 5 项')}
+                    className={`codex-top-layout-location${isTop ? ' is-top' : ''}`}>
                     {isTop ? <PanelTop size={14} /> : <MoreHorizontal size={14} />}
-                    {t(isTop ? 'codex.more.locationTop' : 'codex.more.locationMore')}
-                  </span>
+                    {isTop ? t('codex.more.unpinTab', '移到更多') : t('codex.more.pinShort', '移至顶部')}
+                  </button>
                 </div>
               );
             })}

@@ -1,7 +1,6 @@
 import { labelText } from './labels';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowUpRight,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -11,8 +10,8 @@ import {
   RefreshCw,
   Wallet,
 } from 'lucide-react';
-import type { Job, SmsLimits, SmsSettings } from './inspection';
-import { openWorkbench, request } from './service';
+import type { ProviderResult, SmsPolicy, Job, SmsLimits, SmsSettings } from './inspection';
+import { request } from './service';
 
 const priceText = (cents: number) => (cents / 100).toFixed(2);
 const summary = (limits: SmsLimits) =>
@@ -27,7 +26,6 @@ type Props = { jobs: Job[]; back: () => void; detail: (id: string) => void };
 export function SmsPanel({ jobs, back, detail }: Props) {
   const [confirm, setConfirm] = useState<'save' | 'stop'>();
   const [busy, setBusy] = useState(false);
-  const [openError, problem] = useState(false);
   const [usage, showUsage] = useState(false);
   const [revision, reload] = useState(0);
   const [settings, setSettings] = useState<SmsSettings>();
@@ -140,18 +138,7 @@ export function SmsPanel({ jobs, back, detail }: Props) {
               </h3>
               <hr />
               <Pair name="助手支持">{settings.providers.join('、') || '未返回已知平台'}</Pair>
-              <Pair name="密钥状态">由原工作台管理</Pair>
-              <Pair name="连接状态">
-                <Tag tone="warn">未核实</Tag>
-              </Pair>
-              <Pair name="等待时长">沿用工作台设置</Pair>
-              <hr />
-              <div className="ci-flex">
-                <Button icon={ArrowUpRight} onClick={() => void openWorkbench().catch(() => problem(true))}>
-                  打开原工作台
-                </Button>
-              </div>
-              {openError && <p role="alert">请在浏览器中打开 http://127.0.0.1:4399/#login</p>}
+              <ProviderEditor />
             </section>
             <SmsControls
               initial={settings}
@@ -283,7 +270,7 @@ function SmsControls({
         <div className="ci-feedback">
           <strong>
             {confirm === 'stop'
-              ? '停止所有任务的自动接码并尝试释放号码？重新打开原工作台可能再次启用。'
+              ? '停止所有任务的自动接码并尝试释放号码？已产生的费用不会退回。'
               : '将助手的自动接码限额改为「' + summary({ cents, attempts }) + '」？'}
           </strong>
           <div className="ci-flex ci-commands">
@@ -297,17 +284,254 @@ function SmsControls({
         </div>
       ) : (
         <div className="ci-flex ci-commands">
-          <Button icon={Check} kind="primary" disabled={!valid || !changed} onClick={() => setConfirm('save')}>
+          <Button
+            icon={Check}
+            kind="primary"
+            disabled={!valid || !changed}
+            onClick={() => setConfirm('save')}
+          >
             保存限额
           </Button>
           {original.attempts === null && <small>{summary(original)}</small>}
         </div>
       )}
+      {initial.policy && <PolicyEditor initial={initial.policy} locked={locked} setBusy={setBusy} />}
       {notice && !confirm && (
         <p role="status" className="ci-notice">
           {notice}
         </p>
       )}
     </section>
+  );
+}
+
+function ProviderEditor() {
+  const [provider, select] = useState('smsbower');
+  return (
+    <>
+      <label>
+        比价渠道
+        <select value={provider} onChange={(e) => select(e.target.value)}>
+          <option value="smsbower">SMSBower</option>
+          <option value="hero-sms">Hero SMS</option>
+          <option value="grizzlysms">Grizzly SMS</option>
+        </select>
+      </label>
+      <ProviderKey key={provider} provider={provider} />
+    </>
+  );
+}
+function ProviderKey({ provider }: { provider: string }) {
+  const [key, edit] = useState(''),
+    [saved, update] = useState<boolean>(),
+    [message, report] = useState('');
+  const [confirm, review] = useState<'save' | 'delete'>();
+  const [busy, wait] = useState(false);
+  const lock = useRef(false);
+  useEffect(() => {
+    let closed = false;
+    request<ProviderResult>({ kind: 'smsProvider', provider, action: 'status', confirmed: false })
+      .then((r) => {
+        if (!closed) update(r.saved);
+      })
+      .catch(() => {
+        if (!closed) report('无法读取本机凭据状态。');
+      });
+    return () => {
+      closed = true;
+    };
+  }, [provider]);
+  async function run(action: 'save' | 'delete' | 'test') {
+    if (lock.current) return;
+    lock.current = true;
+    wait(true);
+    report('');
+    try {
+      const result = await request<ProviderResult>({
+        kind: 'smsProvider',
+        provider,
+        action,
+        confirmed: true,
+        key: action === 'save' ? key.trim() : undefined,
+      });
+      update(result.saved);
+      report(
+        action === 'save'
+          ? '已保存在系统凭据管理器。'
+          : action === 'delete'
+            ? '已移除本机密钥。'
+            : result.connected
+              ? '已连接，未购买号码。'
+              : '平台未通过验证，请核对密钥和网络。',
+      );
+    } catch {
+      report('操作未确认，请核对本机凭据和任务服务。');
+    } finally {
+      edit('');
+      review(undefined);
+      wait(false);
+      lock.current = false;
+    }
+  }
+  return (
+    <>
+      <Pair name="本机密钥">{saved == null ? '未核实' : saved ? '已保存' : '未配置'}</Pair>
+      <fieldset className="ci-fields" disabled={busy || !!confirm}>
+        <label>
+          平台 API Key
+          <input
+            type="password"
+            autoComplete="new-password"
+            spellCheck={false}
+            value={key}
+            maxLength={256}
+            onChange={(e) => {
+              edit(e.target.value);
+              report('');
+            }}
+            placeholder={saved ? '输入新密钥以替换' : '请输入该渠道密钥'}
+          />
+        </label>
+      </fieldset>
+      <p className="ci-desc">
+        密钥仅保存在本机。检查连接会向所选平台验证已保存的密钥，不购买号码，也不改变正在运行的任务。
+      </p>
+      {confirm ? (
+        <div className="ci-feedback">
+          <p>
+            {confirm === 'save'
+              ? '确认保存此渠道的密钥？已有本机密钥将被替换。'
+              : '确认移除此渠道的本机密钥？'}
+          </p>
+          <Button disabled={busy} onClick={() => void run(confirm)}>
+            确认{confirm === 'save' ? '保存密钥' : '移除密钥'}
+          </Button>
+          <Button disabled={busy} onClick={() => review(undefined)}>
+            返回修改
+          </Button>
+        </div>
+      ) : (
+        <div className="ci-flex">
+          <Button
+            kind="primary"
+            disabled={busy || saved == null || !/^[a-zA-Z0-9._-]{8,256}$/.test(key.trim())}
+            onClick={() => review('save')}
+          >
+            保存密钥
+          </Button>
+          <Button disabled={busy || !!key || !saved} onClick={() => void run('test')}>
+            检查连接
+          </Button>
+          {saved && (
+            <Button disabled={busy} onClick={() => review('delete')}>
+              移除密钥
+            </Button>
+          )}
+        </div>
+      )}
+      <p role="status">{busy ? '处理中…' : message}</p>
+    </>
+  );
+}
+
+function PolicyEditor({
+  initial,
+  locked,
+  setBusy,
+}: {
+  initial: SmsPolicy;
+  locked: boolean;
+  setBusy: (v: boolean) => void;
+}) {
+  const [draft, set] = useState(initial),
+    [original, update] = useState(initial),
+    [confirm, review] = useState(false);
+  const [message, report] = useState('');
+  const sent = useRef(false);
+  const valid =
+    Number.isInteger(draft.balanceRetrySeconds) &&
+    draft.balanceRetrySeconds >= 1 &&
+    draft.balanceRetrySeconds <= 3600 &&
+    Number.isInteger(draft.memoryFailureLimit) &&
+    draft.memoryFailureLimit >= 1 &&
+    draft.memoryFailureLimit <= 1000;
+  async function save() {
+    if (sent.current || locked || !valid) return;
+    sent.current = true;
+    setBusy(true);
+    try {
+      const result = await request<SmsSettings>({
+        kind: 'smsPolicy',
+        confirmed: true,
+        policy: draft,
+        original,
+      });
+      if (!result.policy) throw Error();
+      update(result.policy);
+      report('已保存渠道策略。');
+    } catch {
+      report('结果未确认，请重新进入平台设置核对。');
+    } finally {
+      review(false);
+      setBusy(false);
+      sent.current = false;
+    }
+  }
+  return (
+    <>
+      <hr />
+      <h3 className="ci-sectionTitle">渠道策略</h3>
+      <fieldset className="ci-fields" disabled={locked || confirm} onChange={() => report('')}>
+        <label>
+          报价重试间隔（秒）
+          <input
+            type="number"
+            min={1}
+            max={3600}
+            value={draft.balanceRetrySeconds || ''}
+            onChange={(e) => set({ ...draft, balanceRetrySeconds: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          渠道移出阈值（次）
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            value={draft.memoryFailureLimit || ''}
+            onChange={(e) => set({ ...draft, memoryFailureLimit: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          价格顺序
+          <select
+            value={draft.priceOrder}
+            onChange={(e) => set({ ...draft, priceOrder: e.target.value === 'asc' ? 'asc' : 'desc' })}
+          >
+            <option value="asc">低价优先</option>
+            <option value="desc">高价优先</option>
+          </select>
+        </label>
+      </fieldset>
+      {confirm ? (
+        <>
+          <p>新策略会影响后续订单的渠道选择和费用，保留现有限额。</p>
+          <Button disabled={locked} onClick={() => void save()}>
+            确认保存策略
+          </Button>
+          <Button disabled={locked} onClick={() => review(false)}>
+            返回修改
+          </Button>
+        </>
+      ) : (
+        <Button
+          disabled={locked || !valid || JSON.stringify(draft) === JSON.stringify(original)}
+          onClick={() => review(true)}
+        >
+          保存渠道策略
+        </Button>
+      )}
+      <p role="status">{message}</p>
+    </>
   );
 }

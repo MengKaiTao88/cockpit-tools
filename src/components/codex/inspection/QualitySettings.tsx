@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { Brain, ChevronDown, ChevronUp, Eye, Play, Power, RefreshCw, Square, Trash2 } from 'lucide-react';
 import type { Pool } from './inspection';
 import { SettingsForm, type Draft } from './SettingsForm';
+import { JudgeForm } from './JudgeForm';
 import { Drawer } from './Drawer';
 import { labelText } from './labels';
 import { Button, Header, Tag, clock, type Tone, toneClass } from './WorkspaceUI';
@@ -16,7 +17,6 @@ type Props = {
   clear: () => void;
   busy: boolean;
   testing: number;
-  verify?: () => void;
 };
 
 export function QualitySettings({
@@ -29,7 +29,6 @@ export function QualitySettings({
   clear,
   busy,
   testing,
-  verify,
 }: Props) {
   const q = pool.quality,
     s = q.settings,
@@ -54,7 +53,11 @@ export function QualitySettings({
   const writer = pool.connected && !pool.readOnly;
   const [provider, model] = ext?.provider?.split(' / ') ?? [];
   const interval =
-    s.scheduleType === 'interval' ? s.intervalMinutes + ' 分钟' : s.scheduleType === 'daily' ? '每日' : 'Cron';
+    s.scheduleType === 'interval'
+      ? s.intervalMinutes + ' 分钟'
+      : s.scheduleType === 'daily'
+        ? '每日'
+        : 'Cron';
   const schedule = (
     <Tag tone={q.enabled ? 'ok' : 'warn'} pill>
       <Power strokeWidth={1.85} />
@@ -91,6 +94,7 @@ export function QualitySettings({
       <p className="ci-desc">
         使用 {s.model}（{s.effort}）逐个检查有额度的账号。
         {ext?.initialized ? '低分先复测，网络失败不计入降智。' : '当前沿用原助手策略。'}
+        {ext?.provider && (ext.policy.vision ? ' 视觉评分已开启。' : ' 已配置裁判，巡检尚未开启视觉评分。')}
       </p>
       <div className="ci-flex ci-commands">
         {!pool.readOnly && (
@@ -98,7 +102,14 @@ export function QualitySettings({
             <Button icon={Square} onClick={stop}>
               停止全部{testing ? ' (' + testing + ')' : ''}
             </Button>
-            <Button icon={Play} kind="primary" disabled={!writer || busy} onClick={check}>
+            <Button
+              icon={Play}
+              kind="primary"
+              disabled={!writer || busy || !!stale}
+              onClick={() =>
+                ext && (!ext.initialized || ext.needsReview || ext.scopeChanged) ? open('save') : check()
+              }
+            >
               立即测试全部有额度账号
             </Button>
           </>
@@ -166,9 +177,9 @@ export function QualitySettings({
             </label>
             <label>
               视觉裁判来源
-              <select disabled title="读取助手已配置的评分服务">
-                <option>{provider || '未配置'}</option>
-              </select>
+              <button type="button" className="ci-read" onClick={() => open('judge')}>
+                {provider || '选择来源'} · 配置
+              </button>
             </label>
             <label>
               本机 API 服务状态
@@ -179,7 +190,9 @@ export function QualitySettings({
             </label>
             <label>
               裁判视觉模型名
-              <input value={model || '未配置'} readOnly title="由助手配置" />
+              <button type="button" className="ci-read" onClick={() => open('judge')}>
+                {model || '选择模型'} · 修改
+              </button>
             </label>
           </fieldset>
           <div className="ci-flex ci-editorfoot">
@@ -216,7 +229,7 @@ export function QualitySettings({
             ? '策略或评分服务已变化，新增检测与处置暂停。'
             : ext.initialized
               ? '新成员尚未加入巡检。'
-              : '首次使用请核对检测范围。'}
+              : '首次使用请核对检测范围。手动检测无需开启定时巡检。'}
           请在「保存配置」中确认题库、绘图与处置策略。
         </p>
       )}
@@ -236,21 +249,10 @@ export function QualitySettings({
       )}
       {dialog === 'judge' && (
         <Drawer title="视觉裁判连通性" close={() => open(undefined)}>
-          <p>{ext?.provider ? '当前裁判 · ' + ext.provider : '请先在助手中配置视觉裁判。'}</p>
-          <p>
-            助手未提供独立的连通性测试。配置并授权视觉评分后，可从账号卡片确认单次检测，核对本轮评分或失败原因。此处未发送模型请求。
-          </p>
-          {verify && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                open(undefined);
-                verify();
-              }}
-            >
-              核对单账号与预计用量
-            </button>
+          {ext ? (
+            <JudgeForm ext={ext} model={current.model} refresh={refresh} />
+          ) : (
+            <p>需要更新本机助手扩展。</p>
           )}
         </Drawer>
       )}

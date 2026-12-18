@@ -7,18 +7,19 @@ import { createHash } from 'node:crypto';
 
 const header = `import { attach } from "./inspection/monitor.mjs";
 import { backup } from "./inspection/entry.mjs";
-import { configuredVision, catalogLoader } from "./inspection/provider.mjs";
+import { createJudge } from "./inspection/judge.mjs";
 import { BENCHMARK_VERSION, makeChallenge, gradeChallenge } from "./quality-benchmarks.mjs";
 import { nextScheduledAt, gradeCustom } from "./quality-settings.mjs";
 `;
 
 const setup = `
   await backup(stateRoot);
+  const judge = await createJudge(stateRoot,cockpitData,process.env);
   const inspection = attach({
     stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
     jobs:()=>jobs, currentJobs:()=>source.jobs(), ready:()=>sourceReady && !stopping,
     benchmarkVersion:BENCHMARK_VERSION, makeChallenge, gradeChallenge, nextScheduledAt, gradeCustom,
-    provider:await configuredVision(process.env,catalogLoader(cockpitData))
+    judge, get provider(){return judge.provider}
   });
   const poolStatus = () => inspection.project(originalPoolStatus());`;
 
@@ -28,7 +29,8 @@ const route = `if (url.pathname === "/api/inspection" && request.method === "POS
             if (body.type==="image") {
               return sendJson(response,200,{png:await inspection.image(body.accountId,body.runId)});
             }
-            await inspection.command(body);
+            const result=await inspection.command(body);
+            if(body.type==="testJudge")return sendJson(response,200,result);
             return sendJson(response,200,poolStatus());
           } catch {
             return sendJson(response,409,{error:"changed"});

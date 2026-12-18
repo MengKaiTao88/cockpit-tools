@@ -5,6 +5,11 @@ import {
   useInspectionOverview,
   InspectionBadge,
 } from '../../src/components/codex/inspection/Overview';
+import {
+  createDefaultCodexTopLayout,
+  normalizeCodexTopLayout,
+  moveCodexTopLayoutTab,
+} from '../../src/utils/codexTopLayoutPreferences';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CodexOverviewTabsHeader } from '../../src/components/CodexOverviewTabsHeader';
@@ -47,9 +52,30 @@ const pool = {
   },
   auth: {
     ...monitor,
-    records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }],
+    enabled: true,
+    nextCheckAt: 1800000000000,
+    settings: {
+      intervalSeconds: 30,
+      cooldownSeconds: 300,
+      maxAttempts: 3,
+      requestTimeoutSeconds: 20,
+      loginTimeoutSeconds: 180,
+    },
+    records: [
+      {
+        id: 'sample',
+        stage: 'import_error',
+        lastLoginAt: 1740000000000,
+        reason: 'upstream_unauthorized',
+        jobId: 'mock',
+      },
+    ],
   },
 };
+const authWrites = [],
+  judges = [],
+  jobWrites = [],
+  providerActions = [];
 let poolOffline = false,
   jobsOffline = false,
   offline = false,
@@ -72,7 +98,11 @@ let finishCheck,
 const cardImages = [];
 const safePixel =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
-const sms = { providers: ['示例平台'], limits: { cents: 45, attempts: null } };
+const sms = {
+  providers: ['示例平台'],
+  policy: { balanceRetrySeconds: 15, memoryFailureLimit: 10, priceOrder: 'desc' },
+  limits: { cents: 45, attempts: null },
+};
 window.__TAURI_INTERNALS__ = {
   invoke: async (cmd, args) => {
     if (cmd === 'inspection_update_status' && args.check === false) return 'current';
@@ -96,6 +126,23 @@ window.__TAURI_INTERNALS__ = {
     if (offline || (args.query.kind === 'pool' ? poolOffline : jobsOffline)) throw 'offline';
     reads++;
     const q = args.query;
+    if (q.kind === 'smsProvider') {
+      if (q.action !== 'status') providerActions.push(q);
+      return { saved: true, connected: true };
+    }
+    if (q.kind === 'createJob' || q.kind === 'jobAction') {
+      jobWrites.push(q);
+      return job;
+    }
+    if (q.kind === 'judge') {
+      judges.push(q);
+      if (q.test) return { reason: 'scored', score: 8, source: '127.0.0.1 / sample' };
+      return pool;
+    }
+    if (q.kind === 'recovery') {
+      authWrites.push(q);
+      return pool;
+    }
     if (q.kind === 'check') {
       if (!q.confirmed || !q.version) throw Error('missing consent');
       checks.push(q);
@@ -146,7 +193,8 @@ window.__TAURI_INTERNALS__ = {
     }
     if (args.query.kind === 'stopSms' || args.query.kind === 'restrictSms') {
       if (!args.query.confirmed) throw 'invalid';
-      if (args.query.kind === 'restrictSms' && args.query.original.cents !== sms.limits.cents) throw 'changed';
+      if (args.query.kind === 'restrictSms' && args.query.original.cents !== sms.limits.cents)
+        throw 'changed';
       smsWrites.push(args.query);
       if (args.query.kind === 'stopSms') return { stopped: true };
       sms.limits = args.query.limits;
@@ -171,7 +219,7 @@ function Fixture() {
     },
     overview.matching,
   );
-  const tabs = ['overview', 'providers', 'wakeup', 'sessions', 'quota-history'];
+  const layout = createDefaultCodexTopLayout();
   const pageRegistry = codexPageRegistry(
     (key) =>
       ({
@@ -184,7 +232,13 @@ function Fixture() {
   );
   return (
     <div className="codex-accounts-page">
-      <CodexOverviewTabsHeader tabs={tabs} pageRegistry={pageRegistry} active={view} onTabChange={change} />
+      <CodexOverviewTabsHeader
+        tabs={layout.order}
+        tabPlacement={layout.placement}
+        pageRegistry={pageRegistry}
+        active={view}
+        onTabChange={change}
+      />
       {view === 'overview' && (
         <>
           <input value="保留筛选" readOnly />
@@ -223,7 +277,7 @@ const check = (ok, why) => {
 const buttons = () =>
   [...document.querySelectorAll('button,[role=button]')].filter((b) => b.getClientRects().length);
 const find = (text) =>
-  buttons().find(
+  (text === '关闭抽屉' ? buttons().reverse() : buttons()).find(
     (b) =>
       (b.ariaLabel || b.innerText).trim() === text ||
       (text === '账号历史' && b.ariaLabel?.startsWith('账号历史 · ')),
@@ -234,6 +288,13 @@ const click = async (text) => {
   await wait();
 };
 const has = (text) => document.body.innerText.includes(text);
+async function inspectFirst() {
+  const row = document.querySelector('.ci-split .ci-row');
+  row.focus();
+  row.click();
+  await wait();
+  check(document.querySelector('dialog[open] .ci-detail'), 'details only on click');
+}
 async function compareLayout(platform = false) {
   const root = document.getElementById('root');
   for (const [width, left, right] of [
@@ -246,6 +307,11 @@ async function compareLayout(platform = false) {
     const [a, b] = [
       ...document.querySelectorAll(platform ? '.ci-providers>.ci-card' : '.ci-split>.ci-card'),
     ].map((el) => el.getBoundingClientRect());
+    if (!platform) {
+      check(!b && !document.querySelector('.ci-detail') && a.width >= width - 48, 'full list ' + width);
+      check(document.querySelectorAll('.ci-stat').length === 4, 'metrics');
+      continue;
+    }
     const cardWidth = width === 1310 ? 629 : width === 728 ? 346 : 374;
     check(
       a &&
@@ -254,13 +320,10 @@ async function compareLayout(platform = false) {
         Math.abs(b.width - (platform ? cardWidth : right)) < 1,
       'preview detail width ' + width,
     );
-    check(width === 390 ? b.top > a.bottom : Math.abs(a.top - b.top) < 1, 'preview detail placement ' + width);
-    if (!platform)
-      check(
-        document.querySelectorAll('.ci-stat').length === 4 &&
-          document.querySelectorAll('.ci-event').length >= 3,
-        'preview metrics and timeline',
-      );
+    check(
+      width === 390 ? b.top > a.bottom : Math.abs(a.top - b.top) < 1,
+      'preview detail placement ' + width,
+    );
   }
   root.style.width = '';
   await wait();
@@ -270,7 +333,25 @@ async function exercise() {
   pool.auth.records[0].stage = 'healthy';
   createRoot(document.getElementById('root')).render(<Fixture />);
   await wait();
-  const order = buttons().map((b) => b.ariaLabel || b.innerText);
+  const legacy = normalizeCodexTopLayout({
+    order: ['overview', 'wakeup', 'sessions', 'quota-history', 'proxy'],
+  });
+  check(
+    legacy.order.slice(0, 5).join() === 'overview,wakeup,sessions,quota-history,proxy' &&
+      legacy.placement.quality === 'more',
+    'preserve saved five',
+  );
+  const moved = moveCodexTopLayoutTab(legacy, legacy.order.indexOf('jobs'), 0);
+  const reloaded = normalizeCodexTopLayout(JSON.parse(JSON.stringify({ order: moved.order })));
+  check(
+    reloaded.placement.jobs === 'top' && reloaded.placement.proxy === 'more' && reloaded.order[0] === 'jobs',
+    'pin jobs in place of proxy',
+  );
+  const order = [...document.querySelectorAll('.filter-tab')].map((b) => b.ariaLabel);
+  check(order.length === 5, 'five tabs total');
+  await click('更多');
+  check(document.querySelectorAll('.page-more-menu-item').length === 6, 'all six other tabs in More');
+  await click('更多');
   check(order.join('|').includes('额度趋势|智力巡检|掉线恢复|登录任务'), 'Codex tab order');
   check(!find('自动巡检') && find('账号测智') && find('添加账号'), 'original controls only');
   for (let i = 0; i < 20 && !find('查看账号历史'); i++) await wait();
@@ -391,14 +472,23 @@ async function exercise() {
   check(find('保存设置').disabled && has('消耗模型额度'), 'cost consent');
   await click('关闭抽屉');
   await click('掉线恢复');
-  check(has('导入失败') && has('恢复记录') && !has('接码管理'), 'auth');
+  check(
+    has('上次自动重登') && has('下次检查') && has('导入失败') && !has('恢复记录') && !has('接码管理'),
+    'auth',
+  );
   await compareLayout();
   await click('恢复设置');
   check(has('人工暂停') && has('重试上限'), 'policy viewer');
-  await click('关闭抽屉');
+  await click('保存恢复设置');
+  check(!authWrites.length && has('可能触发'), 'recovery warning');
+  await click('确认执行');
+  check(authWrites[0]?.confirmed && authWrites[0]?.settings?.intervalSeconds === 30, 'save settings');
   await click('立即检查');
-  check(has('不触发登录') && !writes, 'read only check');
-  await click('刷新检查结果');
+  check(has('可能触发') && !writes, 'check is explicit');
+  await click('确认执行');
+  check(authWrites.length === 2 && authWrites[1].check, 'active check');
+  await inspectFirst();
+  check(document.querySelectorAll('.ci-event').length >= 3, 'timeline');
   await click('查看登录任务');
   check(find('任务进度') && !has('模拟任务平台'), 'separate task progress');
   await click('接码记录');
@@ -408,10 +498,27 @@ async function exercise() {
   await click('关闭抽屉');
   await click('返回掉线恢复');
   check(has('导入失败') && find('查看登录任务'), 'return to source account');
+  await click('关闭抽屉');
   await click('账号总览');
   await click('添加账号');
   await click('登录任务');
   check(!has('短信事件') && !has('模拟任务平台') && !smsReads && !smsWrites.length, 'list privacy');
+  await click('新建任务');
+  const address = document.querySelector('dialog input[type=email]');
+  check(address && !jobWrites.length && !opened, 'desktop creation');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
+    address,
+    'demo@example.invalid',
+  );
+  address.dispatchEvent(new Event('input', { bubbles: true }));
+  await wait();
+  await click('确认创建本人任务');
+  check(jobWrites.length === 1 && jobWrites[0].confirmed && !opened && find('任务进度'), 'created detail');
+  await click('本人授权');
+  check(jobWrites.length === 1 && has('验证窗口'), 'confirm first');
+  await click('确认继续');
+  check(jobWrites.length === 2 && jobWrites[1].action === 'browser' && !opened, 'continue chosen task');
+  await click('关闭抽屉');
   check(has('分类和搜索仅限本页') && find('上一页').disabled, 'first page');
   await compareLayout();
   await click('下一页');
@@ -425,18 +532,21 @@ async function exercise() {
   await searchPage('s***');
   check(!find('任务进度') && has('暂无匹配'), 'search only current page');
   await searchPage('Z');
+  await inspectFirst();
   await click('接码记录');
   await click('任务进度');
   check(
     has('z***') && document.querySelector('input[type=search]').value === 'Z' && find('下一页').disabled,
     'remember page and search',
   );
+  await click('关闭抽屉');
+  check(document.activeElement?.classList.contains('ci-row'), 'restore row focus');
   await searchPage('');
   await click('上一页');
   await click('已完成');
   check(!find('任务进度') && has('暂无匹配'), 'jobs filter');
   await click('需处理');
-  check(find('需处理').ariaPressed === 'true' && find('任务进度'), 'restore job filter');
+  check(find('需处理').ariaPressed === 'true' && !find('任务进度'), 'restore job filter');
   smsOffline = true;
   await click('接码平台');
   check(has('无法读取接码设置') && !find('任务进度'), 'secondary settings only');
@@ -447,12 +557,18 @@ async function exercise() {
   await click('重新读取');
   check(has('示例平台') && find('保存限额').disabled && !smsWrites.length, 'no write on open');
   const edit = async (value) => {
-    const input = document.querySelector('.inspection-sms input');
+    const input = document.querySelector('.inspection-sms input[type=number]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await wait();
   };
   await compareLayout(true);
+  check(has('报价重试间隔') && has('价格顺序') && has('渠道移出阈值'), 'desktop SMS strategy');
+  await click('检查连接');
+  check(
+    providerActions.length === 1 && providerActions[0].action === 'test' && has('已连接') && !opened,
+    'local provider check',
+  );
   await edit('0.30');
   await click('保存限额');
   sms.limits.cents = 40;
@@ -488,11 +604,17 @@ async function exercise() {
   check(has('单号 ¥0.35') && find('返回登录任务').ariaExpanded === 'true', 'reopen settings');
   await click('返回登录任务');
   check(document.activeElement === find('接码平台'), 'restore platform focus');
+  await inspectFirst();
   await click('接码记录');
   check(
-    has('等待短信超时') && has('模拟任务平台') && has('未运行') && has('订单取消失败') && !has('接码平台配置'),
+    has('等待短信超时') &&
+      has('模拟任务平台') &&
+      has('未运行') &&
+      has('订单取消失败') &&
+      !has('接码平台配置'),
     'task detail',
   );
+  await click('关闭抽屉');
   smsRead = true;
   await click('接码平台');
   await click('使用记录');
@@ -502,8 +624,10 @@ async function exercise() {
     'delivery evidence and pending cancellation',
   );
   smsRead = false;
+  await click('关闭抽屉');
   badJob = true;
   await click('下一页');
+  await inspectFirst();
   check(has('任务编号不匹配') && !has('CANARY') && !has('助手已读取'), 'mismatched detail fails closed');
   badJob = false;
   detailError = true;
@@ -511,10 +635,12 @@ async function exercise() {
   check(has('接口不兼容') && find('上一页'), 'detail error leaves list available');
   detailError = false;
   await click('重新连接');
+  await click('关闭抽屉');
   await click('上一页');
   readOnly = true;
   await click('刷新');
   check(!find('接码平台') && has('本机后台只读'), 'read-only list');
+  await inspectFirst();
   await click('任务进度');
   await click('接码记录');
   check(
@@ -522,11 +648,14 @@ async function exercise() {
     'read-only detail',
   );
   readOnly = false;
+  await click('关闭抽屉');
   poolOffline = true;
   await click('智力巡检');
   check(has('无法连接'), 'pool unavailable');
   await click('登录任务');
+  await inspectFirst();
   check(find('任务进度'), 'job service independent');
+  await click('关闭抽屉');
   await click('账号总览');
   poolOffline = false;
   jobsOffline = true;
@@ -538,10 +667,10 @@ async function exercise() {
   jobsOffline = false;
   offline = true;
   await click('智力巡检');
-  await click('备用工作台');
+  check(!find('备用工作台') && find('重新连接'), 'offline retry');
   await click('账号总览');
   await click('账号测智');
-  check(opened === 'http://127.0.0.1:4399/#login' && native === 2 && added === 1, 'fallback or native actions');
+  check(!opened && native === 2 && added === 1, 'fallback or native actions');
   check(document.querySelector('input').value === '保留筛选', 'original controls');
   await click('智力巡检');
   offline = false;
@@ -560,13 +689,18 @@ async function exercise() {
     }
   }
   await click('更多');
-  check(find('账号总览') && find('额度趋势'), 'native tabs in compact More menu');
+  check(
+    find('账号总览') && find('额度趋势') && document.querySelectorAll('.page-more-menu-item').length === 6,
+    'compact header and More',
+  );
+  await click('更多');
   await click('账号总览');
   document.getElementById('root').style.width = '';
   await wait();
   const record = pool.quality.records[0];
   pool.quality.inspection = {
     version: 'v2',
+    judge: { source: 'local', preset: null },
     targets: 2,
     initialized: true,
     provider: 'mock.invalid / sample',
@@ -620,9 +754,11 @@ async function exercise() {
   check(writes === 1, 'single check');
   await click('关闭抽屉');
   await click('掉线恢复');
+  await inspectFirst();
   await click('仅重试导入');
   await click('确认执行');
   check(writes === 2, 'retry only import');
+  await click('关闭抽屉');
   await click('账号总览');
   malformed = true;
   await click('智力巡检');
@@ -668,13 +804,22 @@ async function exercise() {
   );
   await click('关闭抽屉');
   await click('测试视觉裁判连通性');
+  check(has('合成图片') && !judges.length && writes === 2, 'no account probe on open');
+  await click('确认测试一次');
   check(
-    has('未发送模型请求') && !!find('核对单账号与预计用量') && writes === 2,
-    'vision check requires manual confirmation',
+    judges[0]?.test && judges[0].model === 'sample' && !judges[0].account && has('8/10'),
+    'synthetic test',
   );
-  await click('核对单账号与预计用量');
-  check(!!find('复测') && writes === 2, 'review existing member for vision verification');
+  await click('保存裁判');
+  check(judges.length === 2 && !judges[1].test && judges[1].confirmed, 'judge saved');
   await click('关闭抽屉');
+  pool.quality.inspection.initialized = false;
+  await click('刷新');
+  await click('立即测试全部有额度账号');
+  check(find('保存设置') && has('定时智力巡检') && !has('暂无确认有额度'), 'configure first');
+  await click('关闭抽屉');
+  pool.quality.inspection.initialized = true;
+  await click('刷新');
   await click('清空记录');
   await click('仅清空本页');
   check(has('恢复显示') && !has('缺少车轮'), 'cleared card is local');
@@ -715,7 +860,10 @@ async function exercise() {
   await click('账号总览');
   finishCheck();
   await wait();
-  check(checks.length === 4 && !checks.some((q) => q.account === emptyId), 'leaving never submits more checks');
+  check(
+    checks.length === 4 && !checks.some((q) => q.account === emptyId),
+    'leaving never submits more checks',
+  );
   holdCheck = false;
   await click('智力巡检');
   await click('立即测试全部有额度账号');

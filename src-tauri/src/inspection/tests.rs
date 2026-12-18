@@ -199,6 +199,15 @@ async fn synthetic_helper_receives_one_confirmed_run_and_projects_its_png() {
     assert_eq!(execute(Query::StopSms { confirmed: true }, &origin).await.unwrap(), json!({"stopped":true}));
     let pool = execute(Query::Pool {}, &origin).await.unwrap();
     let ext = &pool["quality"]["inspection"];
+    let create = json!({"kind":"createJob","confirmed":true,"email":"demo@example.invalid"});
+    let job = execute(serde_json::from_value(create).unwrap(), &origin).await.unwrap();
+    assert_eq!(job["status"],"queued");
+    assert!(!job.to_string().contains("@") && !job.to_string().contains("CANARY"));
+    assert_eq!(pool["auth"]["settings"]["intervalSeconds"],30);
+    let test = json!({"kind":"judge","version":ext["version"],"source":"preset","model":"demo","test":true,"confirmed":true});
+    let result=execute(serde_json::from_value(test).unwrap(),&origin).await.unwrap();
+    assert_eq!(result["score"],7);
+    assert!(!result.to_string().contains("CANARY"));
     let save = json!({"kind":"configure","version":ext["version"],"confirmed":true,"enabled":false,
         "edit":{"model":"mock","effort":"high","intervalMinutes":60,"bankMode":"builtin","concurrency":1},
         "policy":{"mode":"both","vision":true,"isolate":false,"restore":false,"threshold":6,"maxRetests":2,

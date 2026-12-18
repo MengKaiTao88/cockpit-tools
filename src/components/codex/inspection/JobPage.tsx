@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react';
+import { request } from './service';
 import { jobs, time } from './Records';
 import { type Job, type Jobs } from './inspection';
 import { SmsPanel } from './SmsPanel';
@@ -34,7 +35,6 @@ import {
   Refresh,
   Row,
   Tag,
-  Workbench,
   clock,
   type Tone,
 } from './WorkspaceUI';
@@ -56,7 +56,9 @@ function display(job: Job) {
   const group = category(job.status);
   const ended = ['canceled', 'failed'].includes(job.status);
   const phone = ['phone', 'phone_otp'].includes(job.status);
-  const prompt = ['password', 'email_otp', 'mfa_otp', 'totp_setup_otp', 'reauth_required'].includes(job.status);
+  const prompt = ['password', 'email_otp', 'mfa_otp', 'totp_setup_otp', 'reauth_required'].includes(
+    job.status,
+  );
   const tone: Tone = ended ? 'bad' : group === 'complete' ? 'ok' : group === 'inProgress' ? 'blue' : 'warn';
   const step = phone ? '短信验证' : prompt ? '本人授权' : (jobs[job.status] ?? '待确认');
   const label =
@@ -91,8 +93,8 @@ function display(job: Job) {
           : phone && job.automation
             ? '助手正在处理短信验证，状态会自动刷新。'
             : phone || prompt
-              ? '在原登录窗口完成授权后，任务会继续同步。'
-              : '已有登录任务，请等待工作台更新。');
+              ? '点「本人授权」打开验证窗口，完成后状态会自动同步。'
+              : '已有登录任务，请等待任务更新。');
   return { step, tone, label, note, description, group, ended, phone, prompt };
 }
 const jobNumber = (job: Job) => job.id.slice(0, 8);
@@ -143,7 +145,7 @@ function SmsRecord({ job }: { job: Job }) {
           icon={warning ? Clock3 : MessageSquareText}
           title={job.sms || '短信状态未知'}
           tone={warning ? 'warn' : ''}
-          at={clock(job.smsAt)}
+          at={time(job.smsAt)}
         >
           {timeout
             ? '未发现助手读取记录。'
@@ -156,7 +158,7 @@ function SmsRecord({ job }: { job: Job }) {
             icon={read ? Check : CircleHelp}
             tone={read ? 'ok' : ''}
             title={read ? '助手已读取' : '送达情况未知'}
-            at={clock(job.smsAt)}
+            at={time(job.smsAt)}
           >
             {read ? '助手已进入验证码提交流程。' : '无法判定平台是否收到短信。'}
           </Event>
@@ -183,12 +185,14 @@ function Progress({ job }: { job: Job }) {
       </div>
       <h3 className="ci-sectionTitle">任务时间线</h3>
       <div className="ci-timeline">
-        <Event icon={Check} tone="ok" title="已创建任务" at={clock(job.started)}>
+        <Event icon={Check} tone="ok" title="已创建任务" at={time(job.started)}>
           任务编号 {jobNumber(job)}
           {job.attempt != null ? ' · 第 ' + job.attempt + ' 次尝试' : ''}
         </Event>
-        <Event icon={tone === 'ok' ? Check : Clock3} tone={tone} title={step} at={clock(job.updated)}>
-          {job.sms === '等待短信超时' ? '等待短信超时，查看接码记录。' : (jobs[job.status] ?? '等待任务更新。')}
+        <Event icon={tone === 'ok' ? Check : Clock3} tone={tone} title={step} at={time(job.updated)}>
+          {job.sms === '等待短信超时'
+            ? '等待短信超时，查看接码记录。'
+            : (jobs[job.status] ?? '等待任务更新。')}
         </Event>
         <Event icon={RefreshCw} title="同步到账号池" at="—">
           {group === 'complete' ? '请核对导入结果。' : '完成登录后核对导入状态。'}
@@ -265,8 +269,6 @@ export function JobInspector({ id, readOnly, sms, show, platform, recovery, back
           <Button icon={ArrowUpRight} kind="primary" onClick={recovery}>
             核对掉线恢复
           </Button>
-        ) : !record && info.prompt && writable ? (
-          <Workbench title="继续本人授权" primary />
         ) : (
           <Button icon={ArrowUpRight} kind="primary" onClick={() => open(true)}>
             查看详情
@@ -278,6 +280,14 @@ export function JobInspector({ id, readOnly, sms, show, platform, recovery, back
           </Button>
         )}
       </div>
+      {writable && job.updated && (info.prompt || info.phone || info.group === 'inProgress') ? (
+        <TaskControls
+          job={job}
+          updated={job.updated}
+          canVerify={(info.prompt || info.phone) && job.status !== 'totp_setup_otp'}
+          refresh={snapshot.refresh}
+        />
+      ) : null}
       {more && (
         <Drawer title="事件详情" close={() => open(false)}>
           <div className="ci-app">
@@ -288,7 +298,6 @@ export function JobInspector({ id, readOnly, sms, show, platform, recovery, back
             <Pair name="当前状态">{jobs[job.status] ?? '待确认'}</Pair>
             <Pair name="处理步骤">{info.step}</Pair>
             <p>{info.description}</p>
-            {writable && <Workbench title="打开原工作台" />}
           </div>
         </Drawer>
       )}
@@ -305,6 +314,7 @@ export function JobPage({
   recovery: () => void;
   status: (data: Jobs) => ReactNode;
 }) {
+  const [creating, create] = useState(false);
   const [page, setPage] = useState(1);
   const [focus, choose] = useState(initial);
   const [linked, setLinked] = useState(!!initial);
@@ -331,7 +341,7 @@ export function JobPage({
       (filter === 'all' || category(job.status) === filter) &&
       [job.id, job.label, display(job).step].join(' ').toLowerCase().includes(query.toLowerCase().trim()),
   );
-  const selected = linked && focus ? focus : (visible.find((x) => x.id === focus) ?? visible[0])?.id;
+  const selected = focus;
   const count = (key: Filter) => rows.filter((j) => category(j.status) === key).length;
   const reset = () => {
     setLinked(false);
@@ -343,6 +353,7 @@ export function JobPage({
     setPage(n);
   };
   const openPlatform = () => {
+    reset();
     restore.current = true;
     toggle(true);
   };
@@ -374,7 +385,9 @@ export function JobPage({
                 <Button icon={MessageSquareText} aria-expanded={false} onClick={openPlatform}>
                   {labelText('smsPlatform', '接码平台')}
                 </Button>
-                <Workbench title="新建任务" icon={Plus} primary />
+                <Button icon={Plus} kind="primary" onClick={() => create(true)}>
+                  新建任务
+                </Button>
               </>
             )}
           </Header>
@@ -412,6 +425,19 @@ export function JobPage({
           />
           <Refresh refresh={snapshot.refresh} />
         </div>
+        {creating && !readOnly && (
+          <Drawer title="新建登录任务" close={() => create(false)}>
+            <NewJob
+              done={(id) => {
+                create(false);
+                reset();
+                choose(id);
+                setLinked(true);
+                snapshot.refresh();
+              }}
+            />
+          </Drawer>
+        )}
         {linked && focus && !visible.some((j) => j.id === focus) && (
           <div className="ci-feedback">
             关联任务不在本页，详情已单独打开。<Button onClick={reset}>返回本页</Button>
@@ -424,6 +450,7 @@ export function JobPage({
               {visible.map((job) => (
                 <Row
                   key={job.id}
+                  title={'查看任务 · ' + job.label}
                   name={who(job)}
                   active={selected === job.id}
                   step={
@@ -433,7 +460,7 @@ export function JobPage({
                     </>
                   }
                   status={badge(job)}
-                  at={clock(job.updated)}
+                  at={time(job.updated)}
                   select={() => {
                     choose(job.id);
                     show(undefined);
@@ -466,20 +493,134 @@ export function JobPage({
             <div className="ci-card ci-empty">{rows.length ? '暂无匹配的任务' : '暂无登录任务'}</div>
           )}
           {selected && (
-            <JobInspector
-              key={selected}
-              id={selected}
-              readOnly={!!readOnly}
-              sms={sms === selected}
-              show={(v) => show(v ? selected : undefined)}
-              platform={openPlatform}
-              recovery={recovery}
-              back={linked ? recovery : undefined}
-            />
+            <Drawer title="任务详情" close={reset}>
+              <div className="ci-app">
+                <JobInspector
+                  key={selected}
+                  id={selected}
+                  readOnly={!!readOnly}
+                  sms={sms === selected}
+                  show={(v) => show(v ? selected : undefined)}
+                  platform={openPlatform}
+                  recovery={recovery}
+                  back={linked && initial === selected ? recovery : undefined}
+                />
+              </div>
+            </Drawer>
           )}
         </div>
       </div>
       {status(data)}
     </>
+  );
+}
+
+function NewJob({ done }: { done: (id: string) => void }) {
+  const [email, set] = useState(''),
+    [busy, wait] = useState(false),
+    [error, warn] = useState('');
+  const lock = useRef(false);
+  const valid = /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(email.trim());
+  async function submit() {
+    if (!valid || lock.current) return;
+    lock.current = true;
+    wait(true);
+    try {
+      const job = await request<Job>({ kind: 'createJob', email: email.trim(), confirmed: true });
+      done(job.id);
+    } catch {
+      warn('创建结果未确认，请关闭并刷新列表核对，避免重复创建。');
+      wait(false);
+    }
+  }
+  return (
+    <div className="ci-app">
+      <fieldset className="ci-fields" disabled={busy || !!error}>
+        <label>
+          本人邮箱
+          <input
+            type="email"
+            autoComplete="off"
+            value={email}
+            onChange={(e) => set(e.target.value)}
+            maxLength={254}
+          />
+        </label>
+      </fieldset>
+      <p>
+        仅创建一个本人任务。已有任务会直接打开，不修改登录资料。新任务将开始登录，可能按已有设置发送短信或产生费用。
+      </p>
+      <Button kind="primary" disabled={!valid || busy || !!error} onClick={() => void submit()}>
+        确认创建本人任务
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+function TaskControls({
+  job,
+  updated,
+  canVerify,
+  refresh,
+}: {
+  job: Job;
+  updated: number;
+  canVerify: boolean;
+  refresh: () => void;
+}) {
+  const [plan, choose] = useState<{ action: 'browser' | 'cancel'; updated: number }>();
+  const [busy, wait] = useState(false),
+    [message, report] = useState('');
+  const sent = useRef(false);
+  async function run() {
+    if (sent.current || !plan || plan.updated !== updated) return;
+    sent.current = true;
+    wait(true);
+    try {
+      await request<Job>({ kind: 'jobAction', id: job.id, action: plan.action, updated, confirmed: true });
+      report(
+        plan.action === 'browser' ? '已请求本人验证，请在验证窗口内完成。' : '已请求取消，请核对任务状态。',
+      );
+    } catch {
+      report('任务可能已变化，请刷新核对。不会自动重试。');
+    } finally {
+      wait(false);
+      choose(undefined);
+      refresh();
+    }
+  }
+  return (
+    <div className="ci-feedback">
+      {message ? (
+        <span role="status">{message}</span>
+      ) : plan ? (
+        <>
+          <p>
+            {plan.updated !== updated
+              ? '任务已变化，请返回重新核对。'
+              : plan.action === 'browser'
+                ? '将中断当前步骤并打开本人验证窗口。请在官方授权页完成验证，可能产生短信费用。'
+                : '确认停止这一个登录任务？已有费用不会撤销。'}
+          </p>
+          <Button disabled={busy || plan.updated !== updated} onClick={() => void run()}>
+            确认继续
+          </Button>
+          <Button disabled={busy} onClick={() => choose(undefined)}>
+            返回
+          </Button>
+        </>
+      ) : (
+        <div className="ci-flex">
+          {canVerify && (
+            <Button kind="primary" onClick={() => choose({ action: 'browser', updated })}>
+              本人授权
+            </Button>
+          )}
+          <Button kind="danger" onClick={() => choose({ action: 'cancel', updated })}>
+            取消任务
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

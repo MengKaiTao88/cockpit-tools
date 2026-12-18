@@ -21,7 +21,13 @@ import { type Directory, type Person, unknownPerson } from './useDirectory';
 import { Button, Options, QueryField, clock, Tag, type Tone } from './WorkspaceUI';
 import { labelText } from './labels';
 
-const tones: Record<Verdict, Tone> = { normal: 'ok', low: 'bad', missing: '', testing: 'blue', failed: 'warn' };
+const tones: Record<Verdict, Tone> = {
+  normal: 'ok',
+  low: 'bad',
+  missing: '',
+  testing: 'blue',
+  failed: 'warn',
+};
 const names: Record<Verdict, string> = {
   normal: '正常',
   low: '待复测',
@@ -181,7 +187,8 @@ export function QualityPage({
     ],
   ];
   if (unknown) buckets.push(['unknown', '归属未知 (' + unknown + ')']);
-  const chosen = group && (group !== 'unknown' || unknown) ? group : inApi ? 'in' : outside ? 'out' : 'unknown';
+  const chosen =
+    group && (group !== 'unknown' || unknown) ? group : inApi ? 'in' : outside ? 'out' : 'unknown';
   const visible = rows.filter(
     ({ person: p, status }) =>
       (p.inApi === true ? 'in' : p.inApi === false ? 'out' : 'unknown') === chosen &&
@@ -271,11 +278,6 @@ export function QualityPage({
         refresh={refresh}
         testing={count('testing')}
         busy={busy}
-        verify={
-          targets.length && ext?.policy.vision && ext.policy.mode !== 'objective'
-            ? () => history(targets[0].id)
-            : undefined
-        }
         check={() => {
           planBatch({ version: ext?.version, targets });
           open('batch');
@@ -395,7 +397,19 @@ export function QualityPage({
               </Button>
             </>
           ) : (
-            <p>暂无确认有额度且可检测的账号，请先核对设置、授权和额度。</p>
+            <p>
+              {!ext
+                ? '助手扩展未连接，请检查版本。'
+                : !ext.targets
+                  ? '当前巡检范围没有可用成员，请检查 API 号池、分组、暂停及授权状态。'
+                  : !quality.records.some((r) => r.canCheck)
+                    ? '当前成员尚未获得检测授权，或正在等待恢复。'
+                    : quality.records.some((r) => r.canCheck && (r.queued || r.checking))
+                      ? '有任务正在检测或排队，请稍后刷新。'
+                      : quality.records.some((r) => r.canCheck && quota.get(r.id) == null)
+                        ? '部分可检测成员的额度尚未同步，请在账号总览刷新额度。'
+                        : '当前可检测的成员没有剩余额度。'}
+            </p>
           )}
           <Button onClick={() => open(undefined)}>{labelText('cancel', '取消')}</Button>
         </Drawer>

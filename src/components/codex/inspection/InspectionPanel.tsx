@@ -11,7 +11,7 @@ import { RecoveryPage } from './RecoveryPage';
 import { JobPage, JobInspector } from './JobPage';
 import { type DirectorySource, useDirectory } from './useDirectory';
 import { useSnapshot } from './useSnapshot';
-import { Button, Loading, Workbench, labelFor } from './WorkspaceUI';
+import { Button, Loading, labelFor } from './WorkspaceUI';
 import { labelText } from './labels';
 import './inspection.css';
 import './workspace.css';
@@ -178,7 +178,7 @@ function MonitorPage(props: WorkspaceProps & LinkProps & { view: 'auth' | 'quali
         <div role="alert" className="ci-feedback">
           {!pool.connected
             ? '助手与账号池连接中断，下方为已有记录。'
-            : '上次巡检未正常完成，请在备用工作台核对。'}
+            : '上次巡检未正常完成，请查看账号历史并刷新。'}
           <Button onClick={refresh}>{labelText('reconnect', '重新连接')}</Button>
         </div>
       )}
@@ -247,7 +247,7 @@ function Status({ data }: { data: Pool | Jobs }) {
           '未签名测试版，自动更新已关闭'
         )}
       </span>
-      {!data.readOnly && <Workbench />}
+
     </footer>
   );
 }

@@ -4,7 +4,6 @@ import {
   conclusion,
   phaseLabel,
   watch,
-  withInspectionTabs,
   cardHistory,
   verdict,
   roundVerdict,
@@ -73,37 +72,6 @@ test('closing stops the view and ignores a late response, reopening issues only 
   await new Promise<void>((done) => setImmediate(done));
   close();
   assert.deepEqual(seen, [20]);
-});
-
-test('Codex keeps its official order and adds the three pages right after the visible quota tab', () => {
-  const saved = [
-    'overview',
-    'providers',
-    'wakeup',
-    'sessions',
-    'quota-history',
-    'proxy',
-    'top-layout',
-  ] as const;
-  assert.deepEqual(withInspectionTabs([...saved], { proxy: 'more', 'top-layout': 'more' }), [
-    'overview',
-    'providers',
-    'wakeup',
-    'sessions',
-    'quota-history',
-    'quality',
-    'auth',
-    'jobs',
-    'proxy',
-    'top-layout',
-  ]);
-  assert.deepEqual(withInspectionTabs(['overview', 'quota-history'], { 'quota-history': 'more' }), [
-    'overview',
-    'quality',
-    'auth',
-    'jobs',
-    'quota-history',
-  ]);
 });
 
 test('cards compare only known rounds for the same rubric and never count a timeout as a low score', () => {
