@@ -41,7 +41,7 @@ import { useCodexTopLayoutPreference } from "../hooks/useCodexTopLayoutPreferenc
 
 import { codexPageRegistry } from '../components/codex/codexPageRegistry';
 
-export type CodexAccountsViewProps = ReturnType<typeof useCodexAccountsPageController> & { active: boolean };
+export type CodexAccountsViewProps = ReturnType<typeof useCodexAccountsPageController> & { active: boolean; openTwoFactor?: () => void };
 
 /** 渲染 CodexAccountsPage 的界面；业务状态与动作统一由 Controller 提供。 */
 export function CodexAccountsView(props: CodexAccountsViewProps) {
@@ -236,7 +236,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
       />
 
       {props.active && isInspectionTab(activeTab) && (
-        <InspectionWorkspace view={activeTab} change={setActiveTab} accounts={accounts}
+        <InspectionWorkspace openTwoFactor={props.openTwoFactor} addAccount={() => openCodexAddModal("oauth")} reloadAccounts={async () => fetchAccounts()} view={activeTab} change={setActiveTab} accounts={accounts}
           apiIds={localAccessCollection?.accountIds} running={props.localAccessState?.running}
           groups={props.codexGroups} privacy={props.privacyModeEnabled} selected={props.selected}
           authorize={id => {

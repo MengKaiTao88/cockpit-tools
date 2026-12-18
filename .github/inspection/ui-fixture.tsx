@@ -24,7 +24,15 @@ const accounts = [
 ];
 const apiIds = ['sample'];
 const selected = new Set(['sample']);
-const job = { id: 'mock', label: 's***', status: 'phone_otp', started: 614000, updated: 789000 };
+const job = {
+  smsAcquired: 2,
+  pendingCancellations: 1,
+  id: 'mock',
+  label: 's***',
+  status: 'phone_otp',
+  started: 614000,
+  updated: 789000,
+};
 const round = {
   result: 'failed',
   reason: 'wrong_answer',
@@ -96,6 +104,8 @@ let finishCheck,
   badJob = false,
   detailError = false,
   smsRead = false;
+const maskedExports = [];
+const orders = [];
 const configurations = [];
 const cardImages = [];
 const safePixel =
@@ -107,6 +117,11 @@ const sms = {
 };
 window.__TAURI_INTERNALS__ = {
   invoke: async (cmd, args) => {
+    if (cmd === 'plugin:dialog|save') return 'mock.json';
+    if (cmd === 'save_text_file') {
+      maskedExports.push(args.content);
+      return;
+    }
     if (cmd === 'codex_wakeup_get_state')
       return {
         modelPresets: [
@@ -140,6 +155,14 @@ window.__TAURI_INTERNALS__ = {
     if (offline || (args.query.kind === 'pool' ? poolOffline : jobsOffline)) throw 'offline';
     reads++;
     const q = args.query;
+    if (q.kind === 'previewPlan') return { targets: 1, next: 2400000 };
+    if (q.kind === 'appendOrder') {
+      orders.push(q);
+      if (q.order.id === 'ERR-2') throw 'changed';
+      return { result: orders.length === 1 ? 'saved' : 'existing' };
+    }
+    if (q.kind === 'transfers')
+      return { rows: [{ job: 'other', account: pool.auth.records[0].id, status: 'imported' }] };
     if (q.kind === 'smsProvider') {
       if (q.action !== 'status') providerActions.push(q);
       return { saved: true, connected: true };
@@ -954,6 +977,89 @@ async function exercise() {
       !configurations[0].enabled,
     'confirmed topic without enabling schedule',
   );
+  await click('管理与诊断');
+  check(has('工作台在线') && has('助手在线'), 'both sources');
+  await click('账号关联');
+  check(has('已导入') && has('z***'), 'cross-page transfer by account key');
+  await click('打开任务 · z***');
+  check(has('任务进度'), 'open linked task');
+  await click('返回管理');
+  poolOffline = true;
+  await click('重新核对');
+  check(has('助手不可用') && has('工作台在线') && has('z***'), 'independent services');
+  poolOffline = false;
+  await click('关闭抽屉');
+  await click('登录任务');
+  await click('多账号与订单');
+  const pasteOrder = async (text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    document
+      .querySelector('textarea[aria-label="账号与订单"]')
+      .dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    await wait();
+  };
+  await pasteOrder('sample@example.invalid\nother@example.invalid');
+  check(has('2 条') && !orders.length, 'email-only preview without writes');
+  await pasteOrder(
+    '订单编号：ABC-1\n店铺名称：模拟商店\n联系邮箱：other@example.invalid\n下单时间：2026-01-01 09:25\n卡密信息：CANARY_EXTRA\n订单编号：ERR-2\n店铺名称：模拟商店',
+  );
+  check(has('待关联') && !has('CANARY_EXTRA') && !orders.length, 'contact is not account and card discarded');
+  for (const box of document.querySelectorAll('select[aria-label="关联账号"]')) {
+    box.value = 'sample';
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await wait();
+  }
+  await click('确认追加备注');
+  check(
+    orders.length === 2 &&
+      orders[0].order.id === 'ABC-1' &&
+      orders[0].account === record.id &&
+      !JSON.stringify(orders).includes('CANARY') &&
+      has('已追加') &&
+      has('备注已变更'),
+    'confirmed order and conflict',
+  );
+  await click('关闭抽屉');
+  pool.quality.inspection.plan = {
+    dailyTime: '09:00',
+    cron: '0 2 * * *',
+    scheduleType: 'daily',
+    scheduleGroupId: 'all',
+    timezone: 'UTC',
+    groups: [],
+    questions: [],
+  };
+  await click('智力巡检');
+  await click('保存配置');
+  await click('编辑计划和自定义题');
+  check(find('保存设置').disabled && has('UTC'), 'schedule requires preview');
+  await click('预览下次执行');
+  check(has('预计范围 1 个账号'), 'schedule preview');
+  await click('新增自定义题');
+  check(
+    !has('预计范围 1 个账号') && document.querySelector('[aria-label="参考答案"]'),
+    'editing invalidates scope confirmation',
+  );
+  await click('关闭抽屉');
+  await click('管理与诊断');
+  await click('运行日志');
+  check(has('智力巡检') && has('复制脱敏摘要') && has('完成判分'), 'usage and logs');
+  await click('接码汇总');
+  check(has('费用未知') && has('已取得 2') && !has('CANARY_EXTRA'), 'sms totals without credentials');
+  await click('连接与安全');
+  check(has('本地 2FA') && has('助手扩展'), 'diagnostics');
+  await click('关闭抽屉');
+  await click('管理与诊断');
+  await click('账号关联');
+  await click('导出已选账号');
+  check(
+    maskedExports.length === 1 &&
+      JSON.parse(maskedExports[0]).length === 1 &&
+      !maskedExports[0].includes('@'),
+    'masked account export',
+  );
+  await click('关闭抽屉');
   document.body.dataset.test = 'passed';
 }
 exercise().catch((e) => {

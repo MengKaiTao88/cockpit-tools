@@ -1,3 +1,5 @@
+import { PlanEditor } from './PlanEditor';
+import type { Plan, PlanPreview } from './inspection';
 import { mixed, nativeIds, questionLabel } from './benchmarks';
 import { ModelPicker, type Presets } from './ModelPicker';
 import { labelText } from './labels';
@@ -53,6 +55,12 @@ export function SettingsForm({
     concurrency: s.concurrency,
     ...draft,
   });
+  const [plan, setPlan] = useState<Plan>();
+  const [review, setReview] = useState<{ value: PlanPreview; plan: Plan; interval: number }>();
+  const preview =
+    review && review.plan === plan && review.interval === edit.intervalMinutes ? review.value : undefined;
+  const customCount = plan ? plan.questions.filter((q) => q.enabled).length : s.customCount;
+  const incomplete = !!plan && (!preview || (edit.bankMode !== 'builtin' && !customCount));
   const [enabled, setEnabled] = useState(toggle ? !original.enabled : original.enabled);
   const mustConfirm = !!ext || enabled;
   const [confirmed, setConfirmed] = useState(false);
@@ -63,11 +71,19 @@ export function SettingsForm({
     setConfirmed(false);
   };
   const save = async () => {
-    if (saving || stale || unavailable || (mustConfirm && !confirmed)) return;
+    if (saving || incomplete || stale || unavailable || (mustConfirm && !confirmed)) return;
     setSaving(true);
     try {
       if (ext && policy) {
-        await request<Pool>({ kind: 'configure', version: ext.version, edit, enabled, confirmed, policy });
+        await request<Pool>({
+          kind: 'configure',
+          plan: plan && { ...plan, targets: preview?.targets },
+          version: ext.version,
+          edit,
+          enabled,
+          confirmed,
+          policy,
+        });
       } else await request<Pool>({ kind: 'save', original, edit, enabled, confirmed });
       done();
     } catch (e) {
@@ -128,10 +144,10 @@ export function SettingsForm({
                 </optgroup>
               )}
               <option value="builtin">{questionLabel('builtin')}</option>
-              <option value="custom" disabled={!s.customCount}>
-                已有自定义题（{s.customCount}）
+              <option value="custom" disabled={!customCount}>
+                已有自定义题（{customCount}）
               </option>
-              <option value="combined" disabled={!s.customCount}>
+              <option value="combined" disabled={!customCount}>
                 内置与自定义
               </option>
             </select>
@@ -140,7 +156,7 @@ export function SettingsForm({
         {policy?.mode !== 'drawing' && !available.length && (
           <small>当前助手未提供 Cockpit 题库，可继续使用助手题目。</small>
         )}
-        {s.scheduleType === 'interval' ? (
+        {(plan?.scheduleType ?? s.scheduleType) === 'interval' ? (
           <label>
             周期（分钟）
             <input
@@ -153,7 +169,7 @@ export function SettingsForm({
             />
           </label>
         ) : (
-          <span>沿用后台的 {s.scheduleType === 'daily' ? '每日' : 'Cron'} 计划</span>
+          <span>{(plan?.scheduleType ?? s.scheduleType) === 'daily' ? '每日' : 'Cron'} 计划</span>
         )}
         <label>
           并发上限
@@ -167,6 +183,35 @@ export function SettingsForm({
           />
         </label>
       </fieldset>
+      {ext?.plan && !plan && (
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={saving}
+          onClick={() => {
+            setPlan(ext.plan);
+            setConfirmed(false);
+          }}
+        >
+          编辑计划和自定义题
+        </button>
+      )}
+      {plan && ext && (
+        <PlanEditor
+          version={ext.version}
+          interval={edit.intervalMinutes}
+          plan={plan}
+          update={(value) => {
+            setPlan(value);
+            setConfirmed(false);
+          }}
+          preview={preview}
+          review={(value) => {
+            setReview({ value, plan, interval: edit.intervalMinutes });
+            setConfirmed(false);
+          }}
+        />
+      )}
       <label>
         <input
           type="checkbox"
@@ -181,9 +226,9 @@ export function SettingsForm({
       </label>
       {ext && policy && (
         <PolicyFields
-          ext={ext}
+          ext={{ ...ext, targets: preview?.targets ?? ext.targets }}
           policy={policy}
-          settings={s}
+          settings={{ ...s, customCount }}
           bank={edit.bankMode}
           change={(value) => {
             setPolicy(value);
@@ -207,7 +252,7 @@ export function SettingsForm({
             <input
               type="checkbox"
               checked={confirmed}
-              disabled={saving}
+              disabled={saving || incomplete}
               onChange={(e) => setConfirmed(e.target.checked)}
             />{' '}
             {labelText('consent', '我确认以上范围和策略，启用后可能立即检测并消耗模型额度')}
@@ -218,7 +263,9 @@ export function SettingsForm({
       <div>
         <button
           className="btn btn-primary"
-          disabled={saving || stale || unavailable || quality.running || (mustConfirm && !confirmed)}
+          disabled={
+            saving || incomplete || stale || unavailable || quality.running || (mustConfirm && !confirmed)
+          }
         >
           {saving ? '保存中…' : quality.running ? '请等待当前轮次完成' : labelText('save', '保存设置')}
         </button>

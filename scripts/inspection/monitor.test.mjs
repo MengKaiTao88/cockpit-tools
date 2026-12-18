@@ -137,9 +137,10 @@ function assistant(saved, bank) {
     recoveryMinutes: 5,
     questionTimeoutSeconds: 45,
   };
-  const save = (changes = {}) =>
+  const save = (changes = {}, plan) =>
     api.command({
       type: 'configure',
+      plan,
       confirmed: true,
       version: api.status().version,
       enabled: true,
@@ -388,4 +389,41 @@ test('official bank enforces availability, exact prompt, graded count and no ref
   assert.equal(h.api.status().policy.benchmark, 'simple1');
   bank.version = 'demo-bank-v2';
   assert.equal(h.api.status().needsReview, true);
+});
+
+test('plan preview does not activate a schedule, changed scope and stale previews fail closed', async () => {
+  const h = assistant();
+  const policy = { mode: 'objective', vision: false };
+  const plan = {
+    scheduleType: 'daily',
+    dailyTime: '09:20',
+    cron: '0 1 * * *',
+    scheduleGroupId: 'all',
+    questions: [
+      {
+        id: 'demo',
+        enabled: true,
+        title: 'Demo',
+        prompt: 'Synthetic',
+        answer: 'OK',
+        matcher: 'exact',
+        caseSensitive: true,
+      },
+    ],
+  };
+  const preview = await h.api.command({
+    type: 'previewPlan',
+    confirmed: true,
+    version: h.api.status().version,
+    plan,
+  });
+  assert.equal(preview.targets, 1);
+  assert.equal(preview.next, 4600000);
+  assert.equal(h.monitor.state.enabled, false);
+  await assert.rejects(h.save(policy, { ...plan, targets: 0 }));
+  await h.save(policy, { ...plan, targets: 1 });
+  assert.equal(h.monitor.state.settings.dailyTime, '09:20');
+  assert.equal(h.api.status().plan.questions[0].id, 'demo');
+  assert.doesNotMatch(JSON.stringify(h.api.status()), /Synthetic/);
+  await assert.rejects(h.save(policy, { ...plan, targets: 1, scheduleGroupId: 'bogus' }));
 });

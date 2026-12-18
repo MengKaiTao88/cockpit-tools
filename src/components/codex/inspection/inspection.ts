@@ -20,7 +20,28 @@ export type Policy = {
   questionTimeoutSeconds: number;
 };
 export type JudgeSource = 'local' | 'preset';
+export type Question = {
+  id: string;
+  enabled: boolean;
+  title?: string;
+  prompt?: string;
+  answer?: string;
+  caseSensitive?: boolean;
+  matcher?: 'exact' | 'contains';
+};
+export type Plan = {
+  scheduleType: string;
+  dailyTime: string;
+  cron: string;
+  scheduleGroupId: string;
+  questions: Question[];
+  timezone: string;
+  groups: { id: string; label: string }[];
+  targets?: number;
+};
+export type PlanPreview = { targets: number; next: number };
 export type Extension = {
+  plan?: Plan;
   benchmarks?: string[];
   judge?: { source: JudgeSource; preset: string | null };
   version: string;
@@ -157,6 +178,7 @@ export type Job = Personal & {
   issue?: string;
   automation?: boolean | null;
   provider?: string | null;
+  smsAcquired?: number | null;
   pendingCancellations?: number | null;
   failedCancellations?: number | null;
 };
@@ -169,7 +191,23 @@ export type SmsPolicy = {
 export type SmsSettings = { policy?: SmsPolicy; providers: string[]; limits: SmsLimits };
 export type Jobs = Personal & { page: number; pages: number; total?: number; jobs: Job[] };
 export type ProviderResult = { saved: boolean; connected?: boolean };
+export type Transfers = {
+  ready?: boolean;
+  rows: { job: string; account?: string | null; status: string; at?: number | null }[];
+};
+export type Order = {
+  id: string;
+  shop?: string;
+  contact?: string;
+  ordered?: string;
+  paid?: string;
+  shipped?: string;
+};
+export type OrderResult = { result: 'saved' | 'existing'; version: string };
 export type Query =
+  | { kind: 'previewPlan'; version: string; plan: Plan; interval: number }
+  | { kind: 'appendOrder'; account: string; order: Order; version: string; confirmed: true }
+  | { kind: 'transfers' }
   | { kind: 'createJob'; email: string; confirmed: true }
   | { kind: 'jobAction'; id: string; action: 'browser' | 'cancel'; updated: number; confirmed: true }
   | {
@@ -202,6 +240,7 @@ export type Query =
   | { kind: 'image'; account: string; runId: string }
   | {
       kind: 'configure';
+      plan?: Plan;
       policy: Policy;
       version: string;
       enabled: boolean;

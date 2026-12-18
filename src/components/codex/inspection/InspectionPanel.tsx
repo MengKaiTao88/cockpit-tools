@@ -1,3 +1,5 @@
+import { OrderImport } from './OrderImport';
+import { Management } from './Management';
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { type Pool, type Jobs, type View } from './inspection';
 import { accountKey } from './service';
@@ -19,6 +21,9 @@ import './workspace.css';
 type History = { key: string; mode: 'quality' | 'auth' };
 type Source = DirectorySource & { authorize: (id: string) => void };
 type WorkspaceProps = Source & {
+  openTwoFactor?: () => void;
+  addAccount?: () => void;
+  reloadAccounts?: () => Promise<unknown>;
   view: View;
   change: (view: View | 'overview') => void;
   running?: boolean;
@@ -44,7 +49,9 @@ class PanelBoundary extends Component<{ children: ReactNode; close: () => void }
   }
 }
 
-export function InspectionPanel(props: Source & { children: ReactNode; overview: Overview; active?: boolean }) {
+export function InspectionPanel(
+  props: Source & { children: ReactNode; overview: Overview; active?: boolean },
+) {
   const [direct, show] = useState<History>();
   useEffect(() => {
     if (props.active === false) show(undefined);
@@ -57,7 +64,9 @@ export function InspectionPanel(props: Source & { children: ReactNode; overview:
     <>
       <div className="inspection-original">
         <SummaryFilters overview={props.overview} />
-        <SummaryProvider value={{ items: props.overview.items, open: show }}>{props.children}</SummaryProvider>
+        <SummaryProvider value={{ items: props.overview.items, open: show }}>
+          {props.children}
+        </SummaryProvider>
       </div>
       {direct && props.active !== false && (
         <PanelBoundary close={close}>
@@ -134,6 +143,7 @@ export function InspectionWorkspace(props: WorkspaceProps) {
       <div className="ci-app" id="codex-inspection">
         <section className="ci-workspace">
           <Workspace {...props} linked={linked} link={link} />
+          <Management source={props} openTwoFactor={props.openTwoFactor} />
         </section>
       </div>
     </PanelBoundary>
@@ -148,6 +158,9 @@ function Workspace(props: WorkspaceProps & LinkProps) {
   if (props.view === 'jobs')
     return (
       <JobPage
+        orderButton={
+          <OrderImport source={props} addAccount={props.addAccount} reload={props.reloadAccounts} />
+        }
         initial={props.linked?.job}
         recovery={() => props.change('auth')}
         status={(data) => <Status data={data} />}
@@ -247,7 +260,6 @@ function Status({ data }: { data: Pool | Jobs }) {
           '未签名测试版，自动更新已关闭'
         )}
       </span>
-
     </footer>
   );
 }

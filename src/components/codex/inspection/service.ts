@@ -1,11 +1,30 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ProviderResult, Visual, Job, Jobs, Pool, Query, SmsSettings } from './inspection';
+import type {
+  PlanPreview,
+  OrderResult,
+  Transfers,
+  ProviderResult,
+  Visual,
+  Job,
+  Jobs,
+  Pool,
+  Query,
+  SmsSettings,
+} from './inspection';
 
 export function request<
-  T extends ProviderResult | Visual | Pool | Jobs | Job | SmsSettings | { stopped: true } | { png: string } =
+  T extends
+    | PlanPreview
+    | OrderResult
+    | Transfers
+    | ProviderResult
+    | Visual
     | Pool
     | Jobs
-    | Job,
+    | Job
+    | SmsSettings
+    | { stopped: true }
+    | { png: string } = Pool | Jobs | Job,
 >(query: Query) {
   return invoke<T>('codex_inspection', { query });
 }

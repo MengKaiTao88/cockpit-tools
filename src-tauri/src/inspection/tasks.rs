@@ -1,6 +1,6 @@
 use super::*;
 const KEY_SERVICE: &str = "CockpitInspection.desktop.sms.v1";
-fn address(email: &str) -> bool {
+pub(super) fn address(email: &str) -> bool {
     let Some((name, domain)) = email.split_once('@') else {
         return false;
     };

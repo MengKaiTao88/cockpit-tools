@@ -1112,7 +1112,7 @@ export function useCodexAccountsPageController(active = false) {
   };
 }
 
-export function CodexAccountsPage({ active }: { active: boolean }) {
+export function CodexAccountsPage({ active, openTwoFactor }: { active: boolean; openTwoFactor?: () => void }) {
   const controller = useCodexAccountsPageController(active);
-  return <><CodexAccountsView {...controller} active={active} />{controller.portRecoveryDialog}</>;
+  return <><CodexAccountsView {...controller} active={active} openTwoFactor={openTwoFactor} />{controller.portRecoveryDialog}</>;
 }

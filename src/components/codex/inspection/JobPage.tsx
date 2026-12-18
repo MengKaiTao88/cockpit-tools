@@ -1,3 +1,4 @@
+import { validAddress } from './orders';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
@@ -306,10 +307,12 @@ export function JobInspector({ id, readOnly, sms, show, platform, recovery, back
 }
 
 export function JobPage({
+  orderButton,
   initial,
   recovery,
   status,
 }: {
+  orderButton?: ReactNode;
   initial?: string;
   recovery: () => void;
   status: (data: Jobs) => ReactNode;
@@ -385,6 +388,7 @@ export function JobPage({
                 <Button icon={MessageSquareText} aria-expanded={false} onClick={openPlatform}>
                   {labelText('smsPlatform', '接码平台')}
                 </Button>
+                {orderButton}
                 <Button icon={Plus} kind="primary" onClick={() => create(true)}>
                   新建任务
                 </Button>
@@ -516,11 +520,6 @@ export function JobPage({
       {status(data)}
     </>
   );
-}
-
-// Keep the desktop bridge's address subset. Reject ambiguous input instead of guessing.
-function validAddress(value: string) {
-  return value.length <= 254 && /^[a-z0-9._+-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value);
 }
 
 function pastedAddress(text: string) {

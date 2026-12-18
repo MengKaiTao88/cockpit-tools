@@ -16,7 +16,7 @@ const setup = `
   await backup(stateRoot);
   const judge = await createJudge(stateRoot,cockpitData,process.env);
   const inspection = attach({
-    bank:await loadBank(), stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
+    groups:()=>accountGroups.status(), bank:await loadBank(), stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
     jobs:()=>jobs, currentJobs:()=>source.jobs(), ready:()=>sourceReady && !stopping,
     benchmarkVersion:BENCHMARK_VERSION, makeChallenge, gradeChallenge, nextScheduledAt, gradeCustom,
     judge, get provider(){return judge.provider}
@@ -30,7 +30,7 @@ const route = `if (url.pathname === "/api/inspection" && request.method === "POS
               return sendJson(response,200,{png:await inspection.image(body.accountId,body.runId)});
             }
             const result=await inspection.command(body);
-            if(body.type==="testJudge")return sendJson(response,200,result);
+            if(body.type==="testJudge"||body.type==="previewPlan")return sendJson(response,200,result);
             return sendJson(response,200,poolStatus());
           } catch {
             return sendJson(response,409,{error:"changed"});

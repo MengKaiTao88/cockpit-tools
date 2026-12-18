@@ -22,6 +22,27 @@ fn source(v: &Value) -> Option<&str> {
     .then_some(value)
 }
 
+fn plan(v:&Value)->Option<Value>{
+    let token=|v:&Value,max:usize|->Option<String>{
+       let text=v.as_str()?;
+       (!text.is_empty()&&text.len()<=max&&text.bytes().all(|c|c.is_ascii_alphanumeric()||b"_-".contains(&c))).then(||text.to_owned())
+    };
+    let questions=v["questions"].as_array()?.iter().map(|q|{
+       Some(json!({"id":token(&q["id"],80)?,"enabled":q["enabled"].as_bool()?}))
+    }).collect::<Option<Vec<_>>>()?;
+    let groups=v["groups"].as_array()?.iter().enumerate().map(|(i,g)|{
+       Some(json!({"id":token(&g["id"],80)?,"label":format!("助手分组 {}",i+1)}))
+    }).collect::<Option<Vec<_>>>()?;
+    let daily=v["dailyTime"].as_str()?;
+    let cron=v["cron"].as_str()?;
+    let zone=v["timezone"].as_str()?;
+    if daily.len()!=5 || !daily.bytes().all(|c|c.is_ascii_digit()||c==b':') ||
+      cron.len()>160 || !cron.bytes().all(|c|c.is_ascii_alphanumeric()||b" ,-*/#?".contains(&c)) ||
+      zone.len()>80 || !zone.bytes().all(|c|c.is_ascii_alphanumeric()||b"_+-/".contains(&c)) ||questions.len()>20 {return None}
+    Some(json!({"questions":questions,"groups":groups,"scheduleType":code(&v["scheduleType"],"interval daily cron"),
+      "dailyTime":daily,"cron":cron,"timezone":zone,"scheduleGroupId":token(&v["scheduleGroupId"],80)?}))
+}
+
 pub(super) fn extension(v: &Value) -> Option<Value> {
     if v["schema"] != 2 {
         return None;
@@ -32,6 +53,7 @@ pub(super) fn extension(v: &Value) -> Option<Value> {
     }
     Some(
         json!({"version":digest(&v["version"])?,"initialized":v["initialized"].as_bool()?,
+        "plan":plan(&v["plan"]),
         "benchmarks":v["benchmarks"].as_array().into_iter().flatten()
             .filter_map(Value::as_str).filter(|id| benchmark(id)).take(32).collect::<Vec<_>>(),
         "judge": match v["judge"]["source"].as_str() {
@@ -100,4 +122,18 @@ pub(super) fn account<'a>(pool: &'a Value, kind: &str, key: &str) -> Result<&'a 
         return Err("changed");
     }
     Ok(row)
+}
+
+pub(super) fn transfers(status: &Value) -> Result<Value> {
+    let jobs = status["jobs"].as_array().ok_or(INCOMPATIBLE)?;
+    let rows = jobs.iter().filter_map(|job| {
+        let transfer = &job["transfer"];
+        Some(json!({
+            "job": uuid(&job["id"])?,
+            "account": account_key(transfer).ok(),
+            "status": code(&transfer["status"],"imported importing error"),
+            "at": time(&transfer["updatedAt"])
+        }))
+    }).collect::<Vec<_>>();
+    Ok(json!({"rows":rows,"ready":status["sourceReady"]==true}))
 }

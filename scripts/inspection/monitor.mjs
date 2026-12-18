@@ -159,6 +159,7 @@ export function attach(host) {
       config(),
       host.provider?.identity,
       host.bank?.version,
+      host.groups?.().revision,
       monitor.state.enabled,
       targets(),
     ]);
@@ -169,7 +170,7 @@ export function attach(host) {
       monitor.pool.allowsAutomaticMembership?.(id) === false
     );
   };
-  function targets() {
+  function targets(group = settings().scheduleGroupId) {
     const ids = new Set(
       monitor.pool.members.filter((m) => m.mode === 'codex' && !m.paused).map((m) => m.sourceAccountId),
     );
@@ -180,9 +181,67 @@ export function attach(host) {
           typeof id === 'string' &&
           /^[A-Za-z0-9_-]{1,180}$/.test(id) &&
           !blocked(id) &&
-          monitor.inScheduleScope(id, settings().scheduleGroupId),
+          monitor.inScheduleScope(id, group),
       )
       .sort();
+  }
+  function groups() {
+    return (host.groups?.().groups ?? []).map(({ id }, i) => ({ id, label: '助手分组 ' + (i + 1) }));
+  }
+  function currentPlan() {
+    const { scheduleType, dailyTime, cron, scheduleGroupId, timezone, questions } = settings();
+    return {
+      scheduleType,
+      dailyTime,
+      cron,
+      scheduleGroupId,
+      timezone,
+      groups: groups(),
+      questions: questions.map(({ id, enabled }, index) => ({ id, enabled, index: index + 1 })),
+    };
+  }
+  function planPatch(plan) {
+    const { scheduleType, dailyTime, cron, scheduleGroupId, questions } = plan;
+    if (
+      !['interval', 'daily', 'cron'].includes(scheduleType) ||
+      !['all', 'ungrouped', ...groups().map((x) => x.id)].includes(scheduleGroupId) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(dailyTime) ||
+      typeof cron !== 'string' ||
+      cron.length > 160 ||
+      cron.trim().split(/\s+/).length !== 5 ||
+      !Array.isArray(questions) ||
+      questions.length > 20
+    )
+      throw Error('invalid');
+    const ids = new Set();
+    return {
+      scheduleType,
+      dailyTime,
+      cron,
+      scheduleGroupId,
+      questions: questions.map((q) => {
+        if (!/^[a-zA-Z0-9_-]{1,80}$/.test(q.id) || ids.has(q.id) || typeof q.enabled !== 'boolean')
+          throw Error('invalid');
+        ids.add(q.id);
+        const previous = settings().questions.find((old) => old.id === q.id);
+        if (q.prompt == null && previous) return { ...previous, enabled: q.enabled };
+        const { id, enabled, matcher, answer } = q;
+        const title = q.title?.trim(),
+          prompt = q.prompt?.trim();
+        if (
+          !title ||
+          title.length > 100 ||
+          !prompt ||
+          prompt.length > 8000 ||
+          typeof answer !== 'string' ||
+          !answer ||
+          answer.length > 8000 ||
+          !['exact', 'contains'].includes(matcher)
+        )
+          throw Error('invalid');
+        return { id, title, prompt, answer, matcher, caseSensitive: q.caseSensitive !== false, enabled };
+      }),
+    };
   }
   function status() {
     return {
@@ -192,6 +251,7 @@ export function attach(host) {
       policy: config()?.policy || initial(settings()),
       judge: host.judge?.info,
       benchmarks: host.bank?.ids ?? [],
+      plan: currentPlan(),
       provider: host.provider?.label || null,
       needsReview: !!config() && !compatible(),
       targets: targets().length,
@@ -221,7 +281,7 @@ export function attach(host) {
   function monitored(row) {
     return row && ['active', 'isolated', 'confirming'].includes(row.phase) && !blocked(row.accountId);
   }
-  async function configure({ policy, enabled, settings: edit }) {
+  async function configure({ policy, enabled, settings: edit, plan }) {
     if (
       !validPolicy(policy) ||
       typeof enabled !== 'boolean' ||
@@ -241,7 +301,11 @@ export function attach(host) {
       Object.keys(policy).some((k) => k !== 'benchmark' && !Object.hasOwn(initial(settings()), k))
     )
       throw Error('invalid');
+    const advanced = plan ? planPatch(plan) : {};
+    const scope = targets(advanced.scheduleGroupId);
+    if (plan && plan.targets !== scope.length) throw Error('changed');
     const patch = {
+      ...advanced,
       ...edit,
       scheduledMode: 'limited',
       errorPolicy: 'record',
@@ -276,7 +340,7 @@ export function attach(host) {
     monitor.state.inspection = {
       policy,
       legacy,
-      scope: targets(),
+      scope,
       ...(policy.benchmark ? { bankVersion: host.bank.version } : {}),
       revision: monitor.state.revision + 1,
       settingsHash: hash({ ...settings(), ...patch }),
@@ -362,6 +426,16 @@ export function attach(host) {
       if (body.type === 'reconcile' && monitor.pool.connected)
         return await reconcile(monitor.state.records[body.accountId], body.previous);
       if (body.type === 'retryImport') return await imports.retry(body.accountId, body.ticket);
+      if (body.type === 'previewPlan') {
+        const patch = planPatch(body.plan);
+        const intervalMinutes = body.intervalMinutes ?? settings().intervalMinutes;
+        if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 10080)
+          throw Error('invalid');
+        return {
+          targets: targets(patch.scheduleGroupId).length,
+          next: nextScheduledAt({ ...settings(), ...patch, intervalMinutes }, monitor.now()),
+        };
+      }
       if (body.type === 'configure') {
         await configure(body);
         return;

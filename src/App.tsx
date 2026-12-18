@@ -3780,7 +3780,7 @@ function MainApp() {
                 hidden={page !== 'codex'}
                 aria-hidden={page !== 'codex'}
               >
-                <CodexAccountsPage active={page === 'codex'} />
+                <CodexAccountsPage active={page === 'codex'} openTwoFactor={() => setPage('2fa')} />
                 {page === 'codex' ? <BootReadyMarker /> : null}
               </div>
             </Suspense>

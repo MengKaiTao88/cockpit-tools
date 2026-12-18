@@ -8,6 +8,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod projection;
+mod orders;
 mod personal;
 mod sms;
 mod recovery;
@@ -24,6 +25,8 @@ type Result<T> = std::result::Result<T, &'static str>;
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Query {
     Pool {},
+    Transfers {},
+    AppendOrder {account:String,version:String,order:orders::Order,confirmed:bool},
     CreateJob {email:String,confirmed:bool},
     JobAction {id:Uuid,action:String,updated:i64,confirmed:bool},
     SmsProvider {provider:String,action:String,key:Option<String>,confirmed:bool},
@@ -45,7 +48,9 @@ pub enum Query {
     StopSms {
         confirmed: bool,
     },
+    PreviewPlan {version:String,plan:Value,interval:u16},
     Configure {
+        plan: Option<Value>,
         version: String,
         edit: Edit,
         enabled: bool,
@@ -170,6 +175,9 @@ fn job_view(job: &Value, detail: bool) -> Result<Value> {
         "status":code(&job["status"], "queued starting working password email_otp mfa_otp totp_setup_otp phone phone_otp completed failed canceled reauth_required resume_available finalizing refreshing"),
         "started":time(&job["createdAt"]), "updated":time(&job["updatedAt"])
     });
+    safe["smsAcquired"]=json!(job["smsAutomationAcquired"].as_u64());
+    safe["pendingCancellations"]=json!(job["smsPendingCancellations"].as_u64());
+    safe["failedCancellations"]=json!(job["smsFailedCancellations"].as_u64());
     if detail {
         let error = job["smsError"].as_str().unwrap_or_default();
         let status = job["smsStatus"].as_str().unwrap_or_default();
@@ -200,8 +208,6 @@ fn job_view(job: &Value, detail: bool) -> Result<Value> {
         };
         safe["automation"] = json!(job["smsAutomationActive"].as_bool());
         safe["provider"] = json!(sms::provider(&job["smsProviderId"]));
-        safe["pendingCancellations"] = json!(job["smsPendingCancellations"].as_u64());
-        safe["failedCancellations"] = json!(job["smsFailedCancellations"].as_u64());
         safe["sms"] = json!(sms);
         safe["smsAt"] = json!(time(&job["smsUpdatedAt"]));
         safe["attempt"] = json!(job["attempt"].as_u64());
@@ -327,6 +333,12 @@ fn pool_view(pool: &Value) -> Result<Value> {
     )
 }
 
+fn valid_plan(v:&Value)->bool{
+    v["questions"].as_array().is_some_and(|qs|qs.len()<=20)
+        && code(&v["scheduleType"],"interval daily cron")!="unknown"
+        && v.to_string().len()<=512*1024
+}
+
 fn save_body(
     view: &Value,
     original: &Value,
@@ -435,6 +447,16 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                 .timeout(Duration::from_secs(90)).json(&body),16*1024*1024).await?;
             pool_view(&response)
         }
+        Query::AppendOrder {..} => Err("denied"),
+        Query::PreviewPlan {version,plan,interval} => {
+            let view=pool_view(&get("/api/pool").await?)?;
+            let ext=&view["quality"]["inspection"];
+            if ext["version"]!=version || ext["plan"].is_null() || !valid_plan(&plan) || !(1..=10080).contains(&interval){return Err("invalid")}
+            let body=json!({"type":"previewPlan","version":version,"plan":plan,"intervalMinutes":interval,"confirmed":true});
+            let reply=read(client.post(format!("{origin}/api/inspection")).header(header,token).json(&body),4096).await?;
+            Ok(json!({"targets":reply["targets"].as_u64().ok_or(INCOMPATIBLE)?,"next":time(&reply["next"]).ok_or(INCOMPATIBLE)?}))
+        }
+        Query::Transfers {} => projection::transfers(&get("/api/status").await?),
         Query::Pool {} => pool_view(&get("/api/pool").await?),
         action @ (Query::SmsSettings {} | Query::SmsPolicy {..} | Query::RestrictSms { .. } | Query::StopSms { .. }) => {
             sms::execute(action, &client, origin, token, &bootstrap).await
@@ -489,6 +511,7 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
             let ext = &view["quality"]["inspection"];
             let body = match action {
                 Query::Configure {
+                    plan,
                     version,
                     edit,
                     enabled,
@@ -502,8 +525,17 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                     })
                     && (!policy.vision || ext["provider"].is_string()) =>
                 {
-                    save_body(&view, &view["quality"]["settings"], &edit, enabled, true)?;
-                    json!({"type":"configure","settings":edit,"enabled":enabled,"version":version,"confirmed":true,"policy":policy})
+                    let mut next=view.clone();
+                    if let Some(ref draft)=plan{
+                        if ext["plan"].is_null() || !valid_plan(draft) || !draft["targets"].is_u64(){return Err("invalid")}
+                        let settings=&mut next["quality"]["settings"];
+                        settings["customCount"]=json!(draft["questions"].as_array().ok_or("invalid")?.iter().filter(|q|q["enabled"]==true).count());
+                        settings["scheduleType"]=draft["scheduleType"].clone();
+                    }
+                    save_body(&next, &next["quality"]["settings"], &edit, enabled, true)?;
+                    let mut body=json!({"type":"configure","settings":edit,"enabled":enabled,"version":version,"confirmed":true,"policy":policy});
+                    if let Some(draft)=plan{body["plan"]=draft;}
+                    body
                 }
                 Query::Check {
                     version,
@@ -643,6 +675,11 @@ pub async fn codex_inspection(
     }
     if let Some(root) = std::env::var_os("COCKPIT_INSPECTION_BRIDGE") {
         return personal::read(query, std::path::Path::new(&root)).await;
+    }
+    if let Query::AppendOrder {account,version,order,confirmed} = &query {
+        if !confirmed { return Err("invalid"); }
+        let _guard=WRITE.try_lock().map_err(|_|"changed")?;
+        return orders::append(account,version,order);
     }
     let (origin, _) = query.service();
     execute(query, origin).await

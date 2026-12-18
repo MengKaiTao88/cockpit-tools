@@ -1379,3 +1379,8 @@
 .ci-model-picker {display:grid;gap:6px;min-width:0;align-content:start}
 .ci-model-picker :is(label,select,input) {min-width:0;width:100%;max-width:100%}
 .ci-model-picker select {text-overflow:ellipsis}
+
+.ci-admin { justify-content: flex-end; }
+.ci-management { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.ci-management .ci-flex { flex-wrap: wrap; }
+.ci-management p { margin: 6px 0; }
