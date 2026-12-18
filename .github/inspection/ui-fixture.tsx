@@ -34,17 +34,19 @@ window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
   if (offline || (args.query.kind === 'pool' ? poolOffline : jobsOffline)) throw 'offline';
   reads++;
   if (malformed) return { ...pool, quality: { ...pool.quality, records: null } };
-  if (args.query.kind === 'jobs') return { jobs: [job], page: 1, pages: 1, readOnly };
+  if (args.query.kind === 'jobs') return { page: args.query.page, pages: 2, readOnly,
+    jobs: args.query.page === 2 ? [{ ...job, id: 'other', label: 'z***', status: 'completed' }] : [job] };
   if (args.query.kind === 'detail') return { ...job, sms: '等待短信超时', delivery: '送达情况未知',
     provider: '模拟任务平台', automation: false, failedCancellations: 1, readOnly };
   if (args.query.kind === 'smsSettings') {
     smsReads++;
     if (smsOffline) throw 'incompatible';
-    return sms;
+    return structuredClone(sms);
   }
   if (args.query.kind === 'stopSms' || args.query.kind === 'restrictSms') {
-    smsWrites.push(args.query);
     if (!args.query.confirmed) throw 'invalid';
+    if (args.query.kind === 'restrictSms' && args.query.original.cents !== sms.limits.cents) throw 'changed';
+    smsWrites.push(args.query);
     if (args.query.kind === 'stopSms') return { stopped: true };
     sms.limits = args.query.limits;
     return sms;
@@ -88,7 +90,9 @@ async function exercise() {
   check(has('模拟成员一') && has('模拟成员二') && !has('其他分组'), 'show all members');
   await click('查看账号历史');
   check(has('原始列表') && has('2/3') && document.querySelector('dialog[open]'), 'direct history keeps overview');
-  await click('关闭抽屉');
+  document.querySelector('dialog[open]').dispatchEvent(new Event('cancel', { cancelable: true }));
+  await wait();
+  check(!document.querySelector('dialog[open]') && has('原始列表'), 'cancel returns to overview');
   pool.auth.records[0].stage = 'import_error';
   await click('账号测智');
   await click('自动巡检');
@@ -137,6 +141,24 @@ async function exercise() {
   await click('添加账号 / 登录任务');
   await click('登录任务');
   check(!has('接码管理') && !has('模拟任务平台') && !smsReads && !smsWrites.length, 'list privacy');
+  check(has('分类和搜索仅限本页') && find('上一页').disabled, 'first page');
+  await click('下一页');
+  check(has('z***') && !has('s***') && find('下一页').disabled, 'second page');
+  const searchPage = async value => {
+    const input = document.querySelector('input[type=search]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait();
+  };
+  await searchPage('s***');
+  check(!find('任务详情') && has('暂无匹配'), 'search only current page');
+  await searchPage('Z');
+  await click('任务详情');
+  await click('‹ 返回登录任务');
+  check(has('z***') && document.querySelector('input[type=search]').value === 'Z' && find('下一页').disabled,
+    'remember page and search');
+  await searchPage('');
+  await click('上一页');
   await click('已结束');
   check(!find('任务详情') && has('暂无匹配'), 'jobs filter');
   await click('需处理');
@@ -159,6 +181,13 @@ async function exercise() {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await wait();
   };
+  await edit('0.30');
+  await click('保存限额');
+  sms.limits.cents = 40;
+  await click('确认执行');
+  check(!smsWrites.length && has('设置已变化') && !find('保存限额'), 'do not overwrite a changed limit');
+  await click('重新读取');
+  check(has('单号 ¥0.40') && find('保存限额')?.disabled, 'reset editor after conflict');
   await edit('0.46');
   check(find('保存限额').disabled, 'reject raised limit');
   await edit('0.35');
@@ -191,7 +220,7 @@ async function exercise() {
   await click('‹ 返回登录任务');
   check(!find('接码平台') && has('本机后台只读'), 'read-only list');
   await click('任务详情');
-  check(!find('接码平台') && smsReads === 3 && smsWrites.length === 2, 'read-only detail');
+  check(!find('接码平台') && smsReads === 4 && smsWrites.length === 2, 'read-only detail');
   readOnly = false;
   await click('收起面板');
   poolOffline = true;

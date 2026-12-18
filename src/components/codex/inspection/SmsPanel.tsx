@@ -13,10 +13,14 @@ export function SmsPanel() {
   const [revision, reload] = useState(0);
   const [settings, setSettings] = useState<SmsSettings>();
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let closed = false;
+  function refresh() {
+    // Discard the stale draft before requesting the new limits, even on an immediate reply.
     setFailed(false);
     setSettings(undefined);
+    reload(n => n + 1);
+  }
+  useEffect(() => {
+    let closed = false;
     void request<SmsSettings>({ kind: 'smsSettings' })
       .then(data => { if (!closed) setSettings(data); })
       .catch(() => { if (!closed) setFailed(true); });
@@ -31,8 +35,8 @@ export function SmsPanel() {
     <div hidden={usage}>
     <h3>接码平台配置</h3>
     {failed ? <div role="alert">无法读取接码设置，登录任务仍可查看。
-      <button type="button" onClick={() => reload(n => n + 1)}>重新读取</button>
-    </div> : settings ? <SmsControls initial={settings} refresh={() => reload(n => n + 1)} />
+      <button type="button" onClick={refresh}>重新读取</button>
+    </div> : settings ? <SmsControls initial={settings} refresh={refresh} />
       : <p role="status">正在读取平台和限额…</p>}
     </div>
   </section>;
