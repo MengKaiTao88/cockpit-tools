@@ -133,6 +133,8 @@ async function startManaged() {
   try {
     if (process.argv.length !== 2 || !(await loadBank())) genericFailure();
     const config = JSON.parse(await readFile(new URL('./local-host.json', import.meta.url), 'utf8'));
+    if (!/^[1-9]\d{0,14}$/.test(config.run)) genericFailure();
+    process.env.COCKPIT_INSPECTION_RUN = String(config.run);
     const root = join(process.env.LOCALAPPDATA, 'toSub2');
     process.env.ONBOARDING_HOST = '127.0.0.1';
     process.env.ONBOARDING_OUTPUT_ROOT = join(root, 'data');

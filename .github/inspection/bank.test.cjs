@@ -12,6 +12,22 @@ test('isolated helper loads Cockpit questions and the matching original grader',
   const dir = join(root, 'inspection');
   stageExtension(dir);
   const runtime = await import(pathToFileURL(join(dir, 'windows.mjs')));
+  const active = join(root, 'active');
+  fs.mkdirSync(active);
+  fs.writeFileSync(join(active, 'local-host.json'), JSON.stringify({ run: '101' }));
+  assert.equal(await runtime.installedRun(active), '101');
+  const update = (target, observed, flag = '101') =>
+    runtime.canSync({ target, observed, flag, installed: '101' });
+  assert.equal(update('102', undefined), true);
+  assert.equal(update('102', '101'), true);
+  for (const blocked of [
+    ['101', '101'],
+    ['100', '101'],
+    ['102', '99'],
+    ['102', '101', '100'],
+    ['bogus', null],
+  ])
+    assert.equal(update(...blocked), false);
   const expected = [{ id: 'first' }, { id: 'second' }];
   const fetchPage = async (page) => ({
     pagination: { page, total: 2, totalPages: 2 },

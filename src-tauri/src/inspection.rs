@@ -10,6 +10,7 @@ use uuid::Uuid;
 mod projection;
 mod orders;
 mod backend;
+pub(crate) use backend::schedule_sync;
 mod personal;
 mod sms;
 mod recovery;
@@ -693,6 +694,7 @@ pub async fn codex_inspection(
         return personal::read(query, std::path::Path::new(&root)).await;
     }
     if let Query::Backend {action,confirmed}=&query {
+        if action=="auto" {return Err("denied");}
         return backend::handle(action,*confirmed).await;
     }
     if let Query::AppendOrder {account,version,order,confirmed} = &query {

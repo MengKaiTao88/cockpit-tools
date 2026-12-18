@@ -527,6 +527,7 @@ pub fn run() {
                 }
             });
 
+            inspection::schedule_sync();
             tauri::async_runtime::spawn(modules::codex_proxy_catalog::auto_refresh_loop());
             tauri::async_runtime::spawn(commands::account::auto_refresh::run(app.handle().clone()));
             tauri::async_runtime::spawn(modules::account_usage_attribution::run());

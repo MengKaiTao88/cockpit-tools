@@ -115,3 +115,35 @@ test('authenticated restore creates a new isolated copy without overwriting late
   await assert.rejects(restoreIsolated(file, randomBytes(32), system.root, 2));
   await assert.rejects(restoreIsolated(file, system.key, system.root, 1));
 });
+
+test('a second idle check inside the lock can defer without stopping the service', async (t) => {
+  const { system, events } = await fixture(t);
+  system.beforeStop = async () => {
+    throw Error('busy');
+  };
+  await assert.rejects(transition(system, 'v2'), /busy/);
+  assert.deepEqual(events, []);
+  delete system.beforeStop;
+  await transition(system, 'v2');
+});
+test('a failed upgrade returns to the actual previous unified build, including its startup entry', async (t) => {
+  const { system, events } = await fixture(t);
+  await transition(system, 'v1');
+  events.length = 0;
+  system.healthy = async (which) => which === 'v1';
+  await assert.rejects(transition(system, 'v2'), /health/);
+  assert.deepEqual(events, ['stop v1', 'start v2', 'stop v2', 'start v1', 'login v1']);
+});
+test('startup failure restores the earlier service and an interrupted recovery keeps the lock', async (t) => {
+  const { system, events } = await fixture(t);
+  const startup = system.startup;
+  system.startup = async (which) => {
+    if (which === 'v2') throw Error('startup');
+    await startup(which);
+  };
+  await assert.rejects(transition(system, 'v2'), /startup/);
+  assert.equal(events.at(-1), 'login original');
+  system.healthy = async () => false;
+  await assert.rejects(transition(system, 'v2'), /manual recovery/);
+  await assert.rejects(transition(system, 'v2'), { code: 'EEXIST' });
+});

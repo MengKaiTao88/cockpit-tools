@@ -206,7 +206,15 @@ export type Order = {
   shipped?: string;
 };
 export type OrderResult = { result: 'saved' | 'existing'; version: string };
-export type BackendState = { state: 'original' | 'merged' | 'pending' | 'complete' };
+export type BackendState = {
+  state: 'original' | 'merged' | 'pending' | 'complete' | 'current';
+  desktop?: string;
+  number?: string | null;
+  backend?: string | null;
+  last?: string | null;
+  paused?: boolean;
+  scheduled?: boolean;
+};
 export type Query =
   | { kind: 'backend'; action: 'status' | 'merge' | 'restore' | 'backup'; confirmed: boolean }
   | { kind: 'previewPlan'; version: string; plan: Plan; interval: number }

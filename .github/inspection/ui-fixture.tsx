@@ -105,6 +105,7 @@ let finishCheck,
   detailError = false,
   smsRead = false;
 const transitions = [];
+let backendMock = { state: 'original', desktop: '104', number: '24' };
 const maskedExports = [];
 const orders = [];
 const configurations = [];
@@ -159,7 +160,7 @@ window.__TAURI_INTERNALS__ = {
     if (q.kind === 'previewPlan') return { targets: 1, next: 2400000 };
     if (q.kind === 'backend') {
       if (q.action !== 'status') transitions.push(q);
-      return { state: q.action === 'status' ? 'original' : 'complete' };
+      return q.action === 'status' ? backendMock : { state: 'complete' };
     }
     if (q.kind === 'appendOrder') {
       orders.push(q);
@@ -1117,6 +1118,28 @@ async function exercise() {
     'confirmed backup only',
   );
   await click('关闭抽屉');
+  async function versionPanel(props) {
+    backendMock = { desktop: '104', number: '24', state: 'merged', ...props };
+    await click('管理与诊断');
+    await click('连接与安全');
+    await wait();
+  }
+  await versionPanel({ backend: '104', last: '104' });
+  check(has('版本一致') && has('第 24 版') && find('版本已同步').disabled, 'matching builds cannot restart');
+  await click('关闭抽屉');
+  await versionPanel({ last: '103', scheduled: true });
+  check(
+    has('等待空闲') && has('上次同步') && !has('版本一致'),
+    'older build is not falsely reported as live',
+  );
+  await click('关闭抽屉');
+  await versionPanel({ backend: '103', last: '103', paused: true });
+  check(has('自动同步已暂停') && !find('同步当前后台版本').disabled, 'manual retry after rollback');
+  await click('关闭抽屉');
+  await versionPanel({ backend: '105', last: '105' });
+  check(has('后台版本较新') && find('同步当前后台版本').disabled, 'no downgrade');
+  await click('关闭抽屉');
+  check(transitions.length === 1, 'version checks are read only');
   document.body.dataset.test = 'passed';
 }
 exercise().catch((e) => {

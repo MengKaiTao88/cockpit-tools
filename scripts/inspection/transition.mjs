@@ -203,6 +203,7 @@ export async function transition(system, next) {
     if (info.bsize * info.bavail < 16 * 1024 * 1024) throw Error('space');
     await lock.writeFile(JSON.stringify({ active, next }));
     await lock.sync();
+    await system.beforeStop?.();
     release = false;
     let attempted = false;
     try {

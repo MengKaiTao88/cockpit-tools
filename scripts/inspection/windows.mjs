@@ -116,8 +116,29 @@ async function checkReceipt() {
     throw Error('binary');
   return meta;
 }
+const validRun = (v) => typeof v === 'string' && /^[1-9]\d{0,14}$/.test(v);
+export async function installedRun(folder) {
+  const { run } = JSON.parse(await readFile(join(folder, 'local-host.json'), 'utf8'));
+  if (!validRun(run)) throw Error('unknown build');
+  return run;
+}
+export function canSync({ target, observed, flag, installed }) {
+  // Previous managed builds did not publish a runtime version. In that case
+  // require both the active PM2 entry and last successful switch to agree.
+  return (
+    validRun(target) &&
+    validRun(installed) &&
+    flag === installed &&
+    (observed === undefined || observed === installed) &&
+    Number(target) > Number(installed)
+  );
+}
 async function launch(action) {
-  if (process.platform !== 'win32' || !['merge', 'restore', 'backup'].includes(action) || !registerHooks)
+  if (
+    process.platform !== 'win32' ||
+    !['merge', 'restore', 'backup', 'auto'].includes(action) ||
+    !registerHooks
+  )
     throw Error('unsupported');
   const meta = await checkReceipt();
   const root = join(process.env.LOCALAPPDATA, 'toSub2');
@@ -154,12 +175,6 @@ async function launch(action) {
   require('@resvg/resvg-js');
   if (!(await loadBank())) throw Error('package');
   await mkdir(state, { recursive: true });
-  const key = randomBytes(32);
-  const system = { root: state, stores, key };
-  const shield = await protect(key);
-  await writeFile(join(state, hash(key) + '.dpapi'), shield, { flag: 'wx', mode: 0o600 });
-  const file = join(here, 'local-host.json');
-  await writeFile(file, JSON.stringify({ digests: sources.map(hash), run: meta.run }), { flag: 'wx' });
   const processes = async () => JSON.parse(await pm('jlist')).filter((p) => p.pm2_env.status === 'online');
   const running = await processes();
   const merged = running.find((p) => p.name === current);
@@ -178,8 +193,40 @@ async function launch(action) {
         throw Error('foreign process');
   }
   const next = action === 'restore' ? 'original' : here;
+  const auto = action === 'auto';
+  const flag = join(state, 'unified.flag');
+  if (auto && !merged) throw Error('not managed');
+  if (merged && action !== 'restore' && action !== 'backup') {
+    const installed = await installedRun(active);
+    const previous = (await readFile(flag, 'utf8')).trim();
+    if (installed === meta.run && installed === previous) return 'current';
+    if (!canSync({ target: meta.run, installed, flag: previous })) throw Error('build mismatch');
+  }
+  async function inspectIdle() {
+    let status;
+    try {
+      status = await snapshot();
+    } catch {
+      throw Error('waiting');
+    }
+    if (!idle(status)) throw Error('waiting');
+    if (merged && next !== 'original' && action !== 'backup') {
+      const observed = status.pool?.qualityMonitor?.inspection?.backendRun;
+      const installed = await installedRun(active);
+      const previous = (await readFile(flag, 'utf8')).trim();
+      if (!canSync({ target: meta.run, installed, observed, flag: previous })) throw Error('build mismatch');
+    }
+    return status;
+  }
+  await inspectIdle();
+  const key = randomBytes(32);
+  const system = { root: state, stores, key };
+  async function prepareBackup() {
+    const shield = await protect(key);
+    await writeFile(join(state, hash(key) + '.dpapi'), shield, { flag: 'wx', mode: 0o600 });
+  }
   if (action === 'backup') {
-    if (!idle(await snapshot())) throw Error('busy');
+    await prepareBackup();
     const copy = await backup(system);
     await verifyBackup(copy, key);
 
@@ -228,6 +275,15 @@ async function launch(action) {
     for (let i = 0; i < 20; i++) {
       try {
         const after = await snapshot();
+        const live = await processes();
+        const expectedProcess =
+          which === 'original'
+            ? names.every((n) => live.some((p) => p.name === n)) && !live.some((p) => p.name === current)
+            : live.some((p) => p.name === current && p.pm2_env.pm_exec_path === join(which, 'host.mjs')) &&
+              !live.some((p) => names.includes(p.name));
+        if (!expectedProcess) throw Error('wrong process');
+        if (which === here && after.pool?.qualityMonitor?.inspection?.backendRun !== meta.run)
+          throw Error('wrong version');
         if (
           after.sourceReady &&
           after.pool?.qualityMonitor?.inspection?.schema === 2 &&
@@ -253,7 +309,12 @@ async function launch(action) {
     await ps(which === 'original' ? 'Original' : 'Unified');
     await pm('save');
     if (which === 'original') await rm(join(state, 'unified.flag'), { force: true });
-    else await writeFile(join(state, 'unified.flag'), String(meta.run));
+    else {
+      // Rollback must record the restored build, never the candidate that failed.
+      const restored = await installedRun(which);
+      await writeFile(flag + '.tmp', restored);
+      await rename(flag + '.tmp', flag);
+    }
   };
   await transition(
     {
@@ -262,10 +323,33 @@ async function launch(action) {
       stop,
       healthy,
       startup: updateStartup,
+      beforeStop: async () => {
+        await prepareBackup();
+        await writeFile(
+          join(here, 'local-host.json'),
+          JSON.stringify({ digests: sources.map(hash), run: String(meta.run) }),
+          { flag: 'wx' },
+        );
+        if (auto) await delay(3000);
+        const online = await processes();
+        if (
+          merged &&
+          (!online.some(
+            (p) =>
+              p.name === current &&
+              p.pid === merged.pid &&
+              p.pm2_env.pm_exec_path === merged.pm2_env.pm_exec_path,
+          ) ||
+            online.some((p) => names.includes(p.name)))
+        )
+          throw Error('changed');
+        if ((await checkReceipt()).sha256 !== meta.sha256) throw Error('changed');
+        await inspectIdle();
+      },
       check: async () => ({
         verified: (await checkReceipt()).sha256 === meta.sha256,
         active,
-        busy: !idle(await snapshot()),
+        busy: !idle(await inspectIdle()),
       }),
     },
     next,
@@ -273,10 +357,15 @@ async function launch(action) {
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   try {
-    await launch(process.argv[2]);
-    console.log('complete');
-  } catch {
-    console.error('Operation not confirmed. Verify runtime, backup, service state and signature.');
-    process.exitCode = 1;
+    const result = await launch(process.argv[2]);
+    console.log(result ?? 'complete');
+  } catch (error) {
+    if (error.message === 'waiting') {
+      console.log('waiting');
+      process.exitCode = 2;
+    } else {
+      console.error('Operation not confirmed. Verify runtime, backup, service state and signature.');
+      process.exitCode = 1;
+    }
   }
 }

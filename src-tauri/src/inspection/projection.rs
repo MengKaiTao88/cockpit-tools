@@ -76,6 +76,7 @@ pub(super) fn extension(v: &Value) -> Option<Value> {
     }
     Some(
         json!({"version":digest(&v["version"])?,"initialized":v["initialized"].as_bool()?,
+        "backendRun":v["backendRun"].as_str().filter(|s| super::backend::valid_run(s)),
         "plan":plan(&v["plan"]),
         "benchmarks":v["benchmarks"].as_array().into_iter().flatten()
             .filter_map(Value::as_str).filter(|id| benchmark(id)).take(32).collect::<Vec<_>>(),

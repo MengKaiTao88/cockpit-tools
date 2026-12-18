@@ -257,6 +257,7 @@ export function attach(host) {
   function status() {
     return {
       schema: 2,
+      backendRun: host.backendRun,
       version: version(),
       initialized: !!config(),
       policy: config()?.policy || initial(settings()),

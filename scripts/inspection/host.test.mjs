@@ -24,7 +24,7 @@ test('the PM2 fork wrapper starts only its configured entry, even when imported 
   await writeFile(copy, fixture);
   await writeFile(join(dir, 'entry.mjs'), 'export const integrate = x => x, loadBank = async () => ({});');
   const digests = await mockSources(join(dir, 'toSub2'));
-  await writeFile(join(dir, 'local-host.json'), JSON.stringify({ digests }));
+  await writeFile(join(dir, 'local-host.json'), JSON.stringify({ digests, run:'101' }));
   await writeFile(
     wrapper,
     `

@@ -16,6 +16,7 @@ const setup = `
   await backup(stateRoot);
   const judge = await createJudge(stateRoot,cockpitData,process.env);
   const inspection = attach({
+    backendRun:process.env.COCKPIT_INSPECTION_RUN,
     groups:()=>accountGroups.status(), bank:await loadBank(), stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
     jobs:()=>jobs, currentJobs:()=>source.jobs(), ready:()=>sourceReady && !stopping,
     benchmarkVersion:BENCHMARK_VERSION, makeChallenge, gradeChallenge, nextScheduledAt, gradeCustom,
