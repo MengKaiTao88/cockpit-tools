@@ -74,7 +74,11 @@ function Assert-Text([string]$Name, [string[]]$Patterns) {
     } | Out-Null
 }
 function Show-Evidence([int]$Count) {
-    Select-Button 'drawings' '^(绘图|Drawings)$'
+    if (!$embedded) {
+        Select-Button 'drawings' '^(绘图|Drawings)$'
+    } elseif (!(Find-NamedControl Button $dismissDrawer)) {
+        Select-Button 'history drawer' $historyButton
+    }
     Assert-Text 'first score' @('3/10', '缺少车轮', '主体 1/3')
     if ($Count -eq 2) { Assert-Text 'retest score' @('8/10', '车架异常', '主体 3/3') }
     Wait-Control 'PNG previews' {
@@ -126,6 +130,9 @@ try {
     }
     if (!$Reopen) { Test-OfficialControls }
     Select-Button 'inspection entry' $entry
+    $historyButton = '^(账号历史|Account history)$'
+    $dismissDrawer = '^(关闭抽屉|Close drawer)$'
+    $embedded = [bool](Find-NamedControl Button '返回账号总览|Back to accounts')
     if ($Reopen -eq 3) {
         Assert-Text 'read-only bridge' @('上次检查','本机后台只读','已是最新版本')
         if (Find-NamedControl Button '^(复测|Retest)$') { throw 'Unexpected write control' }
@@ -144,22 +151,26 @@ try {
         if ($save.Current.IsEnabled) { throw 'Expected disabled save until consent' }
         Set-Check 'consent' '我确认|I confirm'
         Select-Button 'save' '^(保存设置|Save settings)$'
+        if ($embedded) { Select-Button 'select member' $historyButton }
         Select-Button 'first check' '^(立即检测|Check now)$'
         Assert-Text 'confirm recipient' @('mock\.invalid')
         Select-Button 'confirm' '^(确认执行|Confirm)$'
         Assert-Text 'pending retest' @('视觉 3/10', '待复测', '连续异常 1')
         Show-Evidence 1
+        if ($embedded) { Select-Button 'close evidence' $dismissDrawer }
         Select-Button 'close' '^收起面板$'
         Select-Button 'reload quality' $entry
+        if ($embedded) { Select-Button 'reopen member' $historyButton }
         Select-Button 'retest' '^(复测|Retest)$'
         Select-Button 'confirm retest' '^(确认执行|Confirm)$'
     }
     Assert-Text 'retest result' @('视觉 8/10')
     if ((Read-VisibleText) -match '连续异常 1|待复测') { throw 'Stale anomaly' }
     Show-Evidence 2
-    Select-Button 'history' '^(记录|History)$'
+    if (!$embedded) { Select-Button 'history' '^(记录|History)$' }
     Assert-Text 'linked rounds' @('←', '通过 2', '通过 3')
-    Select-Button 'authorization tab' '^(掉线巡检|Authorization)$'
+    if ($embedded) { Select-Button 'close records' $dismissDrawer }
+    Select-Button 'authorization tab' '^(掉线巡检|掉线恢复|Recovery|Authorization)$'
     Assert-Text 'authorization view' @('暂无匹配的巡检记录')
     Select-Button 'close' '^收起面板$'
     Select-Button 'plus entry' '/ (登录任务|Login tasks)$'
@@ -167,14 +178,15 @@ try {
     Assert-Text 'masked list' @('d\*\*\*')
     if ((Read-VisibleText) -match '接码管理') { throw 'Detail exposed in list' }
     if ($Reopen -eq 3) {
-        if (Find-NamedControl Button '^接码设置$') { throw 'Unexpected SMS controls' }
+        if (Find-NamedControl Button '^(接码设置|接码平台|SMS platform)$') { throw 'Unexpected SMS controls' }
     } elseif ($env:TEST_SMS_SETTINGS -eq '1') {
-        Select-Button 'SMS settings' '^接码设置$'
+        Select-Button 'SMS settings' '^(接码设置|接码平台|SMS platform)$'
         Assert-Text 'masked settings' @('自定义平台', '数量不限', '0\.45')
-        Select-Button 'close SMS settings' '^接码设置$'
+        Select-Button 'close SMS settings' '^(接码设置|返回登录任务|Back to login tasks)$'
         Wait-Control 'SMS settings collapsed' { !(Find-NamedControl Button '^保存限额$') } | Out-Null
     }
     Select-Button 'details' '^任务详情$'
+    if ($embedded) { Select-Button 'SMS record' '^(接码记录|SMS record)$' }
     Assert-Text 'SMS report' @('发送请求已受理', '等待短信超时', '送达情况未知')
     Select-Button 'close tasks' '^收起面板$'
     Write-Output 'Installed UI passed via Windows accessibility controls'

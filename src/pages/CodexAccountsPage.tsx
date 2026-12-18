@@ -1,3 +1,4 @@
+import { useInspectionOverview } from "../components/codex/inspection/Overview";
 
 import { CodexAccountsView } from "./CodexAccountsView";
 import { useCodexAccountsBaseController } from "./useCodexAccountsBaseController";
@@ -12,7 +13,7 @@ import { CODEX_TOKEN_SINGLE_EXAMPLE, CODEX_TOKEN_SESSION_EXAMPLE, CODEX_TOKEN_BA
 
 
 
-export function useCodexAccountsPageController() {
+export function useCodexAccountsPageController(active = false) {
   const baseController = useCodexAccountsBaseController();
   const {
     accountNoteCopiedKey,
@@ -508,7 +509,8 @@ export function useCodexAccountsPageController() {
   } = localAccessController;
 
   // ─── Filtering & Sorting ────────────────────────────────────────────
-  const overviewController = useCodexAccountsOverviewController({ ...baseController, ...oauthController, ...accessController, ...localAccessController });
+  const inspectionOverview = useInspectionOverview(accounts, active && activeTab === "overview");
+  const overviewController = useCodexAccountsOverviewController({ ...baseController, ...oauthController, ...accessController, ...localAccessController }, inspectionOverview.matching);
   const {
     buildAccountLaunchPreviewActions,
     buildAccountLaunchPreviewSummary,
@@ -712,6 +714,7 @@ export function useCodexAccountsPageController() {
     externalImportSyncError,
     fetchAccounts,
     fetchCurrentAccount,
+    inspectionOverview,
     filteredAccounts,
     filteredIds,
     compareAccountsBySort,
@@ -1110,6 +1113,6 @@ export function useCodexAccountsPageController() {
 }
 
 export function CodexAccountsPage({ active }: { active: boolean }) {
-  const controller = useCodexAccountsPageController();
+  const controller = useCodexAccountsPageController(active);
   return <><CodexAccountsView {...controller} active={active} />{controller.portRecoveryDialog}</>;
 }

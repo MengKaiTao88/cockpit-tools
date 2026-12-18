@@ -1,3 +1,4 @@
+import { InspectionBadge } from "../components/codex/inspection/Overview";
 import { AccountCard } from '../components/platform/AccountAppearance';
 import { getCodexOverviewPlanBadge } from "../presentation/platformPlanBadge";
 import { CodexAcpPoolQuota } from "../components/codex/CodexAcpPoolQuota";
@@ -516,6 +517,7 @@ export function useCodexAccountsRenderers(context: Pick<ReturnType<typeof useCod
               )}
               <CodexDeviceRestrictionBadge accountId={account.id} />
             </div>
+            <InspectionBadge id={account.id} />
             <AccountLastUsed accountId={account.id} lastSwitchedAt={account.last_switched_at} createdAt={account.created_at} formatDate={formatDate} />
             <div className="codex-compact-quotas">
               {isApiKeyAccount ? (
@@ -822,6 +824,7 @@ export function useCodexAccountsRenderers(context: Pick<ReturnType<typeof useCod
                 {displayPlanLabel}
               </span>
             </div>
+            <InspectionBadge id={account.id} />
             {(meta.accountContextText ||
               isInLocalAccess ||
               canAddToLocalAccess ||
@@ -2029,6 +2032,7 @@ export function useCodexAccountsRenderers(context: Pick<ReturnType<typeof useCod
                     </span>
                   )}
                 </div>
+                <InspectionBadge id={account.id} />
                 {renderAccountRefreshFeedback(account.id)}
                 {renderWakeupResult(account.id)}
                 {(meta.accountContextText ||

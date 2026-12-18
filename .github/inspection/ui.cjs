@@ -16,7 +16,7 @@ fs.writeFileSync(app, `<!doctype html><meta charset="utf-8"><meta http-equiv="Co
   </style><div id="root"></div><script src="fixture.js"></script>`);
 const result = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run',
   '--disable-background-networking', '--user-data-dir=' + join(dir, 'profile'), '--dump-dom',
-  '--virtual-time-budget=5000', pathToFileURL(app).href], { windowsHide: true, encoding: 'utf8', timeout: 45000 });
+  '--virtual-time-budget=10000', pathToFileURL(app).href], { windowsHide: true, encoding: 'utf8', timeout: 45000 });
 if (result.error) throw result.error;
 if (result.status !== 0 || !result.stdout.includes('data-test="passed"')) {
   throw new Error('Mock desktop scenario failed at ' + (result.stdout.match(/data-step="([^"]*)"/)?.[1] || 'load'));

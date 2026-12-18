@@ -8,6 +8,7 @@ const summary = (limits: SmsLimits) => '单号 ¥' + priceText(limits.cents) +
   ' 以内 · ' + (limits.attempts == null ? '数量不限' : '最多 ' + limits.attempts + ' 个号码');
 
 export function SmsPanel() {
+  const [usage, showUsage] = useState(false);
   const [revision, reload] = useState(0);
   const [settings, setSettings] = useState<SmsSettings>();
   const [failed, setFailed] = useState(false);
@@ -21,11 +22,18 @@ export function SmsPanel() {
     return () => { closed = true; };
   }, [revision]);
   return <section className="inspection-sms" aria-label="接码平台配置">
-    <strong>接码平台配置</strong>
+    <div className="inspection-line inspection-tabs">
+      <button type="button" aria-pressed={!usage} onClick={() => showUsage(false)}>平台设置</button>
+      <button type="button" aria-pressed={usage} onClick={() => showUsage(true)}>使用记录</button>
+    </div>
+    {usage && <p>助手暂不提供汇总记录。请返回单个任务，打开「接码记录」核对平台与订单状态。</p>}
+    <div hidden={usage}>
+    <h3>接码平台配置</h3>
     {failed ? <div role="alert">无法读取接码设置，登录任务仍可查看。
       <button type="button" onClick={() => reload(n => n + 1)}>重新读取</button>
     </div> : settings ? <SmsControls initial={settings} refresh={() => reload(n => n + 1)} />
       : <p role="status">正在读取平台和限额…</p>}
+    </div>
   </section>;
 }
 
@@ -75,7 +83,7 @@ function SmsControls({ initial, refresh }: { initial: SmsSettings; refresh: () =
       <span className="inspection-spacer" />
       <button type="button" disabled={busy || !!confirm} onClick={refresh}><RefreshCw size={14} />重新读取</button>
     </div>
-    <p>平台密钥保存在原浏览器。助手未提供全局开关状态，单个任务的运行情况见任务详情。</p>
+    <p>支持列表不代表已配置或连接成功。平台密钥由原工作台管理。助手未提供全局开关、默认平台、连接测试和等待时间设置，请在备用工作台核对。</p>
     <strong>自动接码限额 · {summary(original)}</strong>
     <div className="inspection-settings">
       <fieldset disabled={locked}>

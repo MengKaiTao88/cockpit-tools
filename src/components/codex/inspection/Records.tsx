@@ -1,5 +1,5 @@
 import { labelText } from './labels';
-import { useState } from 'react';
+import { ChevronRight, Search } from 'lucide-react';
 import { conclusion, latestResult, phaseLabel, type Pool, type Job, type Jobs } from './inspection';
 import { Evidence, score } from './Evidence';
 import { ConfirmAction } from './ConfirmAction';
@@ -8,14 +8,14 @@ import { Drawings } from './Drawings';
 
 export const time = (at: number | null) => at ? new Date(at).toLocaleString() : '暂无';
 
-const stages: Record<string, string> = {
+export const stages: Record<string, string> = {
   dispatching: '任务创建中', running: '任务处理中', waiting: '等待本人验证', syncing: '导入待确认',
   cooldown: '冷却中', deferred: '等待重试', exhausted: '重试次数已用完', recovered: '授权已恢复',
   healthy: '最近请求成功', failed: '登录未完成', blocked: '授权待确认', unmanaged: '未匹配任务',
   import_error: '导入未确认', paused: '已手动暂停', not_in_pool: '已移出号池',
   waiting_connection: '等待服务连接', waiting_pool: '等待自动入池',
 };
-const reasons: Record<string, string> = {
+export const reasons: Record<string, string> = {
   upstream_unauthorized: '上游返回 401', refresh_token_expired: '刷新凭据过期',
   refresh_token_reused: '刷新凭据重复使用', refresh_token_revoked: '刷新凭据被撤销',
   token_expired: '访问凭据过期', token_revoked: '访问凭据被撤销', invalid_token: '授权校验失败',
@@ -30,15 +30,23 @@ const jobs: Record<string, string> = {
   finalizing: '正在保存', refreshing: '正在刷新授权',
 };
 
-export function JobDetails({ job }: { job: Job }) {
-  return <article>
+export function JobDetails({ job, sms, show, hidden }: {
+  job: Job; sms: boolean; show: (open: boolean) => void; hidden: boolean;
+}) {
+  return <article hidden={hidden}>
     <strong>{job.label} · {jobs[job.status] ?? '待确认'}</strong>
     <p>发起时间 {time(job.started)}　最后活动 {time(job.updated)}</p>
+    <div className="inspection-line inspection-tabs">
+      <button type="button" aria-pressed={!sms} onClick={() => show(false)}>任务进度</button>
+      <button type="button" aria-pressed={sms} onClick={() => show(true)}>接码记录</button>
+    </div>
+    {!sms ? <>
     {job.attempt != null && <p>第 {job.attempt} 次尝试</p>}
     <p>{job.status === 'completed' ? '登录已完成，导入与成员状态请在掉线巡检核对。'
       : job.automation && ['phone', 'phone_otp'].includes(job.status) ? '助手正在处理短信验证，状态会自动刷新。'
       : ['password', 'email_otp', 'mfa_otp', 'totp_setup_otp', 'phone', 'phone_otp', 'reauth_required'].includes(job.status)
         ? '请在原登录流程中亲自完成验证。' : ['failed', 'canceled'].includes(job.status) ? '任务已停止，请核对后再操作。' : '等待任务更新。'}</p>
+    </> : <>
     <div className="inspection-line inspection-summary">
       <strong>接码管理</strong>
       <span>本任务自动接码 · {job.automation == null ? '状态未知' : job.automation ? '运行中' : '未运行'}</span>
@@ -46,20 +54,47 @@ export function JobDetails({ job }: { job: Job }) {
     </div>
     {job.accepted && <p>发送请求已受理</p>}
     {job.smsAt && <p>状态时间 {time(job.smsAt)}</p>}
-    <p>{job.sms} · {job.delivery}</p>
+    <p>{job.sms || '短信状态未知'} · {job.delivery || '送达情况未知'}</p>
     {!!job.pendingCancellations && <p>正在取消 {job.pendingCancellations} 笔订单</p>}
     {!!job.failedCancellations && <p role="alert">{job.failedCancellations} 笔订单取消失败，请核对平台账单。</p>}
     {job.issue && <p role="alert">{job.issue}</p>}
+    </>}
   </article>;
 }
 
-export function JobList({ data, page, detail }: { data: Jobs; page: (n: number) => void; detail: (id: string) => void }) {
+export const jobFilters = ['全部', '需处理', '进行中', '已结束'] as const;
+export type JobFilter = typeof jobFilters[number];
+function jobGroup(status: string): JobFilter {
+  if (['completed', 'canceled', 'failed'].includes(status)) return '已结束';
+  if (['queued', 'starting', 'working', 'finalizing', 'refreshing'].includes(status)) return '进行中';
+  return '需处理';
+}
+
+export function SearchBox({ value, change, title }: { value: string; change: (v: string) => void; title: string }) {
+  return <label className="inspection-search"><Search size={14} />
+    <input type="search" aria-label={title} placeholder={title} value={value} onChange={e => change(e.target.value)} />
+  </label>;
+}
+
+export function JobList({ data, page, detail, filter, select, search, update }: {
+  data: Jobs; page: (n: number) => void; detail: (id: string) => void;
+  filter: JobFilter; select: (f: JobFilter) => void; search: string; update: (s: string) => void;
+}) {
+  const visible = data.jobs.filter(j => (filter === '全部' || jobGroup(j.status) === filter)
+    && j.label.toLowerCase().includes(search.trim().toLowerCase()));
   return <>
-    {!data.jobs.length && <p>暂无登录任务</p>}
-    {data.jobs.map(job => <article className="inspection-row" key={job.id}>
+    <div className="inspection-line inspection-tabs">
+      {jobFilters.map(f => <button type="button" key={f} aria-pressed={filter === f} onClick={() => select(f)}>{f}</button>)}
+      <SearchBox value={search} change={update} title="搜索本页账号" />
+    </div>
+    {data.pages > 1 && <p>分类和搜索仅限本页</p>}
+    {!visible.length && <p>{data.jobs.length ? '暂无匹配的任务' : '暂无登录任务'}</p>}
+    {visible.map(job => <article className="inspection-row inspection-click" key={job.id}>
       <strong>{job.label}</strong><span>{jobs[job.status] ?? '待确认'}</span>
-      <span>最后活动 {time(job.updated)}</span>
-      <button type="button" onClick={() => detail(job.id)}>任务详情</button>
+      <span className="inspection-muted">最后活动 {time(job.updated)}</span>
+      <button type="button" data-task={job.id} aria-label="任务详情" onClick={() => detail(job.id)}>
+        {jobGroup(job.status)} <ChevronRight size={15} />
+      </button>
     </article>)}
     {data.pages > 1 && <div className="inspection-line">
       <button type="button" disabled={data.page <= 1} onClick={() => page(data.page - 1)}>上一页</button>
@@ -78,11 +113,11 @@ export function AuthRecords({ rows, detail, label, pool, refresh, authorize }: {
     <span>上次异常 {time(row.observedAt)} · {reasons[row.reason] ?? '原因待确认'}</span>
     <div className="inspection-line">
       {row.jobId && <button type="button" onClick={() => detail(row.jobId!)}>查看任务</button>}
-      {row.canAuthorize && !row.jobId && pool.connected && pool.quality.inspection &&
+      {!pool.readOnly && row.canAuthorize && !row.jobId && pool.connected && pool.quality.inspection &&
         <ConfirmAction label={labelText('reauth', '本人重新授权')} message="重新核对登录任务后打开原生授权，五分钟内不重复发起。"
           query={{ kind: 'authorize', version: pool.quality.inspection.version, confirmed: true, account: row.id }}
           refresh={() => { authorize(row.id); refresh(); }} />}
-      {row.ticket && pool.quality.inspection && <ConfirmAction key={row.ticket} label={labelText('retry', '仅重试导入')}
+      {!pool.readOnly && pool.connected && row.ticket && pool.quality.inspection && <ConfirmAction key={row.ticket} label={labelText('retry', '仅重试导入')}
         message="只核对并重新交接本任务，不重新登录。" refresh={refresh}
         query={{ kind: 'retryImport', version: pool.quality.inspection.version, confirmed: true, account: row.id, ticket: row.ticket }} />}
     </div>
@@ -98,18 +133,13 @@ export function AuthRecords({ rows, detail, label, pool, refresh, authorize }: {
   </article>)}</>;
 }
 
-export function QualityRecords({ rows, label, quality, refresh }: {
-  quality: Pool['quality']; refresh: () => void;
-  rows: Pool['quality']['records']; label: (id: string) => string;
+export function QualityDetail({ row, label, quality, refresh, writable }: {
+  quality: Pool['quality']; refresh: () => void; writable: boolean;
+  row: Pool['quality']['records'][number]; label: (id: string) => string;
 }) {
-  const [expanded, setExpanded] = useState<{ id: string; drawings: boolean }>();
-  function toggle(id: string, drawings: boolean) {
-    setExpanded(expanded?.id === id && expanded.drawings === drawings ? undefined : { id, drawings });
-  }
-  return <>{rows.map(row => {
     const history = [...row.history].reverse();
     const latest = history[0];
-    const ext = quality.inspection;
+    const ext = writable ? quality.inspection : undefined;
     const s = quality.settings;
     const states: Record<string, string> = { suggested: '建议隔离', review: '待人工核对',
       recovered: '已恢复', retest: '待复测', ungraded: '证据不足' };
@@ -132,14 +162,10 @@ export function QualityRecords({ rows, label, quality, refresh }: {
               message={label(row.id) + ' · ' + s.model + ' / ' + s.effort + ' · ' +
                 estimate(ext.policy, s.bankMode, s.customCount, 1) + (ext.policy.vision ? ' 题图将发往 ' + ext.provider : '')}
               query={{ kind: 'check', version: ext.version, account: row.id, previous: row.lastRunId ?? null, confirmed: true }} />}
-          <button type="button" aria-expanded={expanded?.id === row.id && !expanded.drawings}
-            onClick={() => toggle(row.id, false)}>{labelText('history', '记录')}</button>
-          <button type="button" aria-expanded={expanded?.id === row.id && expanded.drawings}
-            onClick={() => toggle(row.id, true)}>{labelText('drawing', '绘图')}</button>
         </div>
       </div>
-      {expanded?.id === row.id && (expanded.drawings ? <><Evidence id={row.id} history={history} /><Drawings id={row.id} /></> :
-        <section>
+      <Evidence id={row.id} history={history} />
+      <section>
           <strong>近期客观题记录 · 助手规则判分</strong>
           {!history.length && <p>暂无记录</p>}
           {history.map((round, i) => <p key={i}>{time(round.at)} · {round.model} / {round.effort} · {conclusion(round)}
@@ -150,7 +176,7 @@ export function QualityRecords({ rows, label, quality, refresh }: {
               {round.visual && ' · 视觉 ' + score(round.visual)}
               {round.action === 'isolate' ? ' · 已隔离' : round.action === 'restore' ? ' · 已恢复' : ''}
               {round.basis !== latest.basis && ' · 条件不同，不累计'}</>}</p>)}
-        </section>)}
+      </section>
+      {latest?.basis ? <details><summary>原生测智历史图</summary><Drawings id={row.id} /></details> : <Drawings id={row.id} />}
     </article>;
-  })}</>;
 }

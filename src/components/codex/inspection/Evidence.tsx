@@ -36,7 +36,8 @@ export function Evidence({ id, history }: { id: string; history: Round[] }) {
   const current = history[0];
   if (!current?.basis || !current.runId) return null;
   if (current.mode === 'objective') return <p>本轮只测客观题，未生成图片。</p>;
-  const previous = history.slice(1).find(r => r.basis === current.basis && r.visual?.hasImage);
+  const previous = history.slice(1).find(r => r.runId && r.runId !== current.runId &&
+    r.basis === current.basis && r.visual?.hasImage && r.visual.rubric === current.visual?.rubric);
   return <section>
     <strong>{labelText('autoDrawing', '自动巡检 · 静态画面评分')}</strong>
     <div className="inspection-drawings">{[current, previous].map((round, i) => {
@@ -51,6 +52,8 @@ export function Evidence({ id, history }: { id: string; history: Round[] }) {
         <figcaption>{v?.source} {v?.at && new Date(v.at).toLocaleString()} {v?.rubric}</figcaption>
       </figure>;
     })}</div>
+    {history.slice(1).some(r => r.visual && r.visual.rubric !== current.visual?.rubric) &&
+      <p>评分标准已变化，不同标准的题图不作对比。</p>}
     <p>{labelText('notice', '静态评分无法判断动画流畅度。单次低分只供观察。')}</p>
   </section>;
 }

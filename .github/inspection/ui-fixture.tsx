@@ -1,3 +1,4 @@
+import { useInspectionOverview, InspectionBadge } from '../../src/components/codex/inspection/Overview';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AddMenu, InspectionActions } from '../../src/components/codex/inspection/Entries';
@@ -50,12 +51,13 @@ window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
 } };
 function Fixture() {
   const [view, change] = useState(null);
+  const overview = useInspectionOverview(accounts, true);
   const open = view === 'quality' || view === 'auth';
   return <>
     <input value="保留筛选" readOnly />
     <AddMenu title="添加账号" add={() => added++} jobs={() => change('jobs')} />
     <InspectionActions title="账号测智" measure={() => native++} open={open} toggle={() => change(open ? null : 'quality')} />
-    <InspectionPanel authorize={() => {}} accounts={accounts} selected={selected} view={view} change={change} />
+    <InspectionPanel overview={overview} authorize={() => {}} accounts={accounts} selected={selected} view={view} change={change}><div>原始列表<InspectionBadge id="sample" /><InspectionBadge id="second" /></div></InspectionPanel>
   </>;
 }
 const wait = () => new Promise(resolve => setTimeout(resolve, 32));
@@ -66,36 +68,72 @@ const click = async text => { check(find(text), 'missing ' + text); find(text).c
 const has = text => document.body.innerText.includes(text);
 async function exercise() {
   pool.auth.records[0].id = pool.quality.records[0].id = await accountKey('sample');
+  pool.auth.records[0].stage = 'healthy';
   createRoot(document.getElementById('root')).render(<Fixture />);
   await wait();
-  check(reads === 0 && buttons().filter(b => b.innerText === '自动巡检').length === 1, 'closed state');
+  check(buttons().filter(b => b.innerText === '自动巡检').length === 1, 'closed state');
   check(find('账号测智').nextElementSibling === find('自动巡检'), 'button order');
+  for (let i=0; i<20 && !find('查看账号历史'); i++) await wait();
+  check(has('初次异常') && reads === 1, 'single overview read across accounts');
+  await click('查看账号历史');
+  check(has('原始列表') && has('2/3') && document.querySelector('dialog[open]'), 'direct history keeps overview');
+  await click('关闭抽屉');
+  pool.auth.records[0].stage = 'import_error';
   await click('账号测智');
   await click('自动巡检');
+  check(!has('原始列表') && has('返回账号总览'), 'replace rather than stack');
+
   check(has('初次异常') && has('答错'), 'incorrect answer');
-  await click('记录');
-  check(has('2/3'), 'history');
-  await click('绘图');
+  check(find('自动巡检') && !find('查看账号历史'), 'no stacked accounts');
+  const trigger = find('账号历史');
+  check(trigger, 'focusable account history');
+  trigger.focus();
+  await click('账号历史');
+  check(document.querySelector('dialog[open]') && has('2/3'), 'history drawer');
+  const drawer = document.querySelector('dialog[open]');
+  check(drawer.getBoundingClientRect().right >= innerWidth - 1 && drawer.clientWidth <= 540, 'right drawer');
+  await click('掉线记录');
+  check(has('导入未确认'), 'same account authorization');
+  await click('智力记录');
   for (let i=0; i<20 && !document.querySelector('img'); i++) await wait();
   const img = document.querySelector('img');
   check(img && !/script|onload|example.invalid|CANARY|url\(/.test(decodeURIComponent(img.src)) && has('缺图'), 'static image');
+  await click('关闭抽屉');
+  check(document.activeElement === trigger, 'restore focus');
   await click('设置');
   document.querySelector('.inspection-settings input[type=checkbox]').click();
   await wait();
   check(find('保存设置').disabled && has('消耗模型额度'), 'cost consent');
-  await click('掉线巡检');
+  await click('关闭抽屉');
+  await click('掉线恢复');
+  await click('账号历史');
   check(has('导入未确认') && !has('接码管理'), 'auth');
   await click('查看任务');
+  check(find('任务进度') && !has('模拟任务平台'), 'separate task progress');
+  await click('接码记录');
   check(has('接码管理') && has('送达情况未知') && has('最后活动') && has('发起时间'), 'detail');
+  await click('‹ 返回掉线恢复');
+  check(document.querySelector('dialog[open]') && has('导入未确认'), 'return to source account');
+  await click('关闭抽屉');
   await click('收起面板');
   await click('添加账号 / 登录任务');
   await click('添加账号');
   await click('添加账号 / 登录任务');
   await click('登录任务');
   check(!has('接码管理') && !has('模拟任务平台') && !smsReads && !smsWrites.length, 'list privacy');
+  await click('已结束');
+  check(!find('任务详情') && has('暂无匹配'), 'jobs filter');
+  await click('需处理');
+  await click('任务详情');
+  await click('‹ 返回登录任务');
+  check(document.activeElement === find('任务详情'), 'task focus');
+  check(find('需处理').ariaPressed === 'true' && find('任务详情'), 'restore job filter');
   smsOffline = true;
-  await click('接码设置');
-  check(has('无法读取接码设置') && find('任务详情'), 'settings failure isolated');
+  await click('接码平台');
+  check(has('无法读取接码设置') && !find('任务详情'), 'secondary settings only');
+  await click('使用记录');
+  check(has('单个任务') && !has('模拟任务平台'), 'no invented usage history');
+  await click('平台设置');
   smsOffline = false;
   await click('重新读取');
   check(has('示例平台') && find('保存限额').disabled && !smsWrites.length, 'no write on open');
@@ -124,18 +162,20 @@ async function exercise() {
   await click('停止全部自动接码');
   await click('确认执行');
   check(has('助手已确认停止') && smsWrites.length === 2 && smsWrites[1].kind === 'stopSms', 'stop once');
-  await click('接码设置');
-  check(!has('接码平台配置') && !find('保存限额') && find('接码设置').ariaExpanded === 'false', 'collapse settings');
-  await click('接码设置');
-  check(has('单号 ¥0.35') && find('接码设置').ariaExpanded === 'true', 'reopen settings');
+  await click('返回登录任务');
+  check(!has('接码平台配置') && !find('保存限额') && find('接码平台').ariaExpanded === 'false', 'collapse settings');
+  await click('接码平台');
+  check(has('单号 ¥0.35') && find('返回登录任务').ariaExpanded === 'true', 'reopen settings');
+  await click('返回登录任务');
   await click('任务详情');
+  await click('接码记录');
   check(has('等待短信超时') && has('模拟任务平台') && has('未运行') && has('订单取消失败')
     && !has('接码平台配置'), 'task detail');
   readOnly = true;
   await click('‹ 返回登录任务');
-  check(!find('接码设置') && has('本机后台只读'), 'read-only list');
+  check(!find('接码平台') && has('本机后台只读'), 'read-only list');
   await click('任务详情');
-  check(!find('接码设置') && smsReads === 3 && smsWrites.length === 2, 'read-only detail');
+  check(!find('接码平台') && smsReads === 3 && smsWrites.length === 2, 'read-only detail');
   readOnly = false;
   await click('收起面板');
   offline = true;
@@ -164,21 +204,25 @@ async function exercise() {
   pool.auth.records[0].ticket='test';
 
   await click('自动巡检');
+  check(has('60 分钟') && has('客观题 + 绘图') && find('立即巡检'), 'plan at a glance');
   await click('设置');
   check(has('2 个账号') && has('8 次检测') && has('2 次视觉评分') && find('保存设置').disabled,'estimate');
-  await click('设置');
-  await click('绘图');
-  check(has('7/10') && has('缺少车轮') && has('mock.invalid'),'visual results');
+  await click('关闭抽屉');
+  await click('立即巡检');
+  check(!writes && has('7/10') && has('缺少车轮') && has('mock.invalid'),'visual results');
   await click('复测');
   check(!writes,'canceled check');
   await click('取消');
   await click('复测');
   await click('确认执行');
   check(writes===1,'single check');
-  await click('掉线巡检');
+  await click('关闭抽屉');
+  await click('掉线恢复');
+  await click('账号历史');
   await click('仅重试导入');
   await click('确认执行');
   check(writes===2,'retry only import');
+  await click('关闭抽屉');
   await click('收起面板');
   malformed = true;
   await click('自动巡检');

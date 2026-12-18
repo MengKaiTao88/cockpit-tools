@@ -144,7 +144,7 @@ export function useCodexAccountsOverviewController(context: Pick<ReturnType<type
   | "toggleSelectAll"
   | "untaggedKey"
   | "visibleApiKeyAccountIds"
->) {
+>, inspectionMatches: ReadonlySet<string> | null) {
   const {
     accounts,
     activeGroupId,
@@ -1058,7 +1058,7 @@ export function useCodexAccountsOverviewController(context: Pick<ReturnType<type
     const filteredAccounts = useMemo(
       () =>
         filterAndSortCodexOverviewAccounts({
-          accounts: overviewAccounts,
+          accounts: inspectionMatches ? overviewAccounts.filter(a => inspectionMatches.has(a.id)) : overviewAccounts,
           groups: codexGroups,
           searchQuery,
           filterTypes,
@@ -1077,6 +1077,7 @@ export function useCodexAccountsOverviewController(context: Pick<ReturnType<type
         filterTypes,
         groupFilter,
         isAbnormalAccount,
+        inspectionMatches,
         overviewAccounts,
         resolvePresentation,
         searchQuery,

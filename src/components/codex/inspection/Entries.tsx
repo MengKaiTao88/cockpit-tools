@@ -13,6 +13,7 @@ export function AddMenu({ title, add, jobs }: { title: string; add: () => void; 
   }
   const choose = (action: () => void) => {
     menu.current?.hidePopover();
+    menu.current?.previousElementSibling?.matches('button') && (menu.current.previousElementSibling as HTMLElement).focus({ preventScroll: true });
     action();
   };
   return <>
