@@ -1,0 +1,1662 @@
+/* Geometry, colors and breakpoints from the approved Codex preview. The
+   container is the available content column, excluding the native sidebar. */
+.ci-app {
+  container: inspect / inline-size;
+  min-width: 0;
+  isolation: isolate;
+}
+
+.ci-app * {
+  box-sizing: border-box;
+}
+.ci-app {
+  margin: 0;
+  font:
+    14px/1.55 'Segoe UI',
+    'Microsoft YaHei UI',
+    'PingFang SC',
+    var(--font-sans, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+.ci-app button,
+.ci-app input,
+.ci-app select {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+}
+.ci-app button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.ci-app button:focus-visible,
+.ci-app input:focus-visible,
+.ci-app select:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.ci-app button,
+.ci-app input,
+.ci-app select {
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.ci-app button:active {
+  transform: translateY(1px);
+}
+.ci-app svg {
+  width: 1.22em;
+  height: 1.22em;
+  flex: none;
+  vertical-align: -0.21em;
+}
+.ci-app p,
+.ci-app h1,
+.ci-app h2,
+.ci-app h3,
+.ci-app h4 {
+  margin: 0;
+}
+.ci-app b,
+.ci-app strong,
+.ci-app h2,
+.ci-app h3,
+.ci-app h4 {
+  font-weight: 650;
+}
+.ci-app small,
+.ci-app .ci-small {
+  font-size: 12px;
+}
+.ci-app {
+  --ink: #1b2b43;
+  --mut: #6d7d95;
+  --edge: #dce4ee;
+  --pale: #f3f6fb;
+  --blue: #205fe8;
+  --sky: #e9f1ff;
+  --green: #008968;
+  --mint: #ddf6ee;
+  --orange: #b16a09;
+  --cream: #fff2d9;
+  --red: #d0414c;
+  --pink: #ffeaed;
+  --paper: #fff;
+  --wash: linear-gradient(107deg, #edf1fb, #f4f7f9 52%, #e9f6f4);
+  --depth: 0 2px 5px #192f5810;
+  --rad: var(--radius, 12px);
+  color: var(--ink);
+  margin: 0;
+}
+[data-theme='dark'] .ci-app {
+  --ink: #e4edff;
+  --mut: #9bacbf;
+  --edge: #2c3c55;
+  --pale: #1e2c43;
+  --sky: #18335c;
+  --blue: #78aaff;
+  --green: #50dcb0;
+  --mint: #103c39;
+  --orange: #ffbf62;
+  --cream: #443220;
+  --red: #ff858b;
+  --pink: #432535;
+  --paper: #142136;
+  --wash: linear-gradient(110deg, #101c32, #0c1d2a);
+  --depth: 0 2px 6px #0001;
+  color-scheme: dark;
+}
+.ci-app .ci-flex,
+.ci-app .ci-spread,
+.ci-app .ci-btn,
+.ci-app .ci-tag,
+.ci-app .ci-segment,
+.ci-app .ci-filter,
+.ci-app .ci-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ci-app .ci-spread {
+  justify-content: space-between;
+}
+.ci-app .ci-flex,
+.ci-app .ci-spread,
+.ci-app .ci-filter {
+  flex-wrap: wrap;
+}
+.ci-app .ci-wrap {
+  flex-wrap: wrap;
+}
+.ci-app .ci-grow {
+  flex: 1;
+  min-width: 0;
+}
+.ci-app .ci-mut,
+.ci-app small {
+  color: var(--mut);
+}
+.ci-app .ci-blue {
+  color: var(--blue);
+}
+.ci-app .ci-ok {
+  color: var(--green);
+}
+.ci-app .ci-warn {
+  color: var(--orange);
+}
+.ci-app .ci-bad {
+  color: var(--red);
+}
+.ci-app .ci-workspace {
+  background: var(--wash);
+  padding: 20px;
+  min-width: 0;
+  min-height: 0;
+}
+.ci-app .ci-card {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: var(--depth);
+  min-width: 0;
+}
+.ci-app .ci-pad {
+  padding: 18px;
+}
+.ci-app .ci-panel {
+  background: linear-gradient(115deg, var(--paper) 56%, color-mix(in srgb, var(--mint) 32%, var(--paper)));
+}
+.ci-app .ci-panel h2 {
+  font-size: 20px;
+  letter-spacing: -0.45px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ci-app .ci-panel h2 svg {
+  width: 23px;
+  height: 23px;
+}
+.ci-app .ci-desc {
+  margin-top: 7px;
+  color: var(--mut);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.ci-app .ci-btn {
+  font-size: 13px;
+  display: inline-flex;
+  justify-content: center;
+  gap: 6px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  box-shadow: var(--depth);
+}
+.ci-app .ci-btn:hover,
+.ci-app .ci-row:hover {
+  border-color: var(--blue);
+  background: var(--pale);
+}
+.ci-app .ci-btn.ci-primary {
+  background: linear-gradient(105deg, #1c53d8, #1474da 55%, #009eaa);
+  border-color: transparent;
+  color: white;
+  box-shadow: 0 3px 8px #175cc729;
+}
+.ci-app .ci-btn.ci-primary:hover {
+  filter: brightness(1.1);
+}
+.ci-app .ci-btn.ci-flat {
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+  color: var(--blue);
+  padding: 5px 7px;
+}
+.ci-app .ci-btn.ci-danger {
+  color: var(--red);
+}
+.ci-app .ci-ico {
+  padding: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mut);
+  border-radius: 7px;
+}
+.ci-app .ci-ico:hover {
+  color: var(--blue);
+  background: var(--sky);
+}
+.ci-app .ci-tag {
+  font-size: 12px;
+  display: inline-flex;
+  white-space: nowrap;
+  font-weight: 600;
+  gap: 5px;
+  border-radius: 8px;
+  padding: 2px 8px;
+  line-height: 1.6;
+  background: var(--pale);
+  color: var(--mut);
+}
+.ci-app .ci-tag.ci-ok,
+.ci-app .ci-avatar.ci-ok {
+  background: var(--mint);
+  color: var(--green);
+}
+.ci-app .ci-tag.ci-warn,
+.ci-app .ci-avatar.ci-warn {
+  background: var(--cream);
+  color: var(--orange);
+}
+.ci-app .ci-tag.ci-blue,
+.ci-app .ci-avatar.ci-blue {
+  background: var(--sky);
+  color: var(--blue);
+}
+.ci-app .ci-tag.ci-bad,
+.ci-app .ci-avatar.ci-bad {
+  color: var(--red);
+  background: var(--pink);
+}
+.ci-app .ci-tag.ci-pill {
+  border-radius: 30px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.ci-app .ci-dot {
+  height: 7px;
+  width: 7px;
+  background: currentColor;
+  border-radius: 100%;
+  display: inline-block;
+  flex: none;
+}
+.ci-app .ci-commands,
+.ci-app .ci-numbers {
+  margin-top: 14px;
+}
+.ci-app .ci-numbers {
+  gap: 7px;
+}
+.ci-app .ci-count {
+  padding: 5px 10px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  font-size: 12px;
+  color: var(--mut);
+  gap: 6px;
+  border-radius: 24px;
+  white-space: nowrap;
+}
+.ci-app .ci-count b {
+  font-size: 13px;
+  color: var(--ink);
+}
+.ci-app .ci-count .ci-ok {
+  color: var(--green);
+}
+.ci-app .ci-count .ci-blue {
+  color: var(--blue);
+}
+.ci-app .ci-count .ci-bad {
+  color: var(--red);
+}
+.ci-app hr {
+  border: 0;
+  border-top: 1px solid var(--edge);
+  margin: 14px 0;
+}
+.ci-app .ci-fields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 11px 14px;
+}
+.ci-app .ci-fields label {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  gap: 5px;
+  color: var(--mut);
+  font-weight: 600;
+}
+.ci-app input,
+.ci-app select,
+.ci-app .ci-read {
+  background: var(--pale);
+  border: 1px solid var(--edge);
+  padding: 7px 9px;
+  border-radius: 7px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--ink);
+  font-weight: 450;
+  line-height: 20px;
+  height: 36px;
+}
+.ci-app .ci-read {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ci-app .ci-read .ci-dot {
+  color: var(--green);
+}
+.ci-app .ci-editorfoot {
+  margin-top: 13px;
+}
+.ci-app .ci-editorfoot small {
+  margin-left: auto;
+}
+.ci-app .ci-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+.ci-app .ci-search input {
+  padding: 7px 8px 7px 32px;
+  background: var(--paper);
+  font-size: 12px;
+  width: 202px;
+}
+.ci-app .ci-search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--mut);
+  width: 15px;
+}
+.ci-app .ci-filter {
+  margin: 16px 0 13px;
+  gap: 10px;
+}
+.ci-app .ci-segment {
+  padding: 3px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--paper);
+  gap: 2px;
+  min-width: 0;
+}
+.ci-app .ci-segment button,
+.ci-app .ci-filters button {
+  font-size: 13px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  white-space: nowrap;
+  color: var(--mut);
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 550;
+}
+.ci-app .ci-segment .ci-active,
+.ci-app .ci-filters .ci-active {
+  color: var(--blue);
+  background: var(--sky);
+  font-weight: 650;
+}
+.ci-app .ci-filters {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ci-app .ci-filters button {
+  border-radius: 22px;
+  border: 1px solid var(--edge);
+  font-size: 12px;
+  padding: 5px 10px;
+  background: var(--paper);
+}
+.ci-app .ci-filters .ci-active {
+  border-color: color-mix(in srgb, var(--blue) 32%, transparent);
+}
+.ci-app .ci-segment button:hover,
+.ci-app .ci-filters button:hover {
+  color: var(--blue);
+}
+.ci-app .ci-filter .ci-filters {
+  margin-left: auto;
+}
+.ci-app .ci-filter .ci-search {
+  margin-left: 0;
+}
+.ci-app .ci-accounts {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.ci-app .ci-account {
+  padding: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+.ci-app .ci-account:hover {
+  border-color: var(--blue);
+}
+.ci-app .ci-account > .ci-spread {
+  gap: 2px;
+}
+.ci-app .ci-account .ci-email {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-weight: 700;
+  flex: 1;
+}
+.ci-app .ci-account .ci-plan {
+  font-size: 10px;
+  letter-spacing: 0.2px;
+  border-radius: 5px;
+  padding: 2px 6px;
+}
+.ci-app .ci-account small,
+.ci-app .ci-account .ci-mut {
+  font-size: 11px;
+}
+.ci-app .ci-folder {
+  color: var(--blue);
+  font-size: 11px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin: 5px 0 7px;
+  background: var(--sky);
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.ci-app .ci-due {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 10px;
+}
+.ci-app .ci-evidence {
+  padding: 7px;
+  background: var(--pale);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  margin-top: 8px;
+}
+.ci-app .ci-picture {
+  width: 100%;
+  display: block;
+  aspect-ratio: 1.48;
+  height: auto;
+  border-radius: 6px;
+  margin: 7px 0;
+  background: var(--paper);
+  overflow: hidden;
+}
+.ci-app .ci-missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-direction: column;
+  color: var(--mut);
+  font-size: 12px;
+  border: 1px dashed var(--edge);
+}
+.ci-app .ci-missing svg {
+  width: 24px;
+  height: 24px;
+}
+.ci-app .ci-evidence p {
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 3.2em;
+  margin: 3px 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ci-app .ci-evidence .ci-spread {
+  font-size: 12px;
+}
+.ci-app .ci-evidence .ci-tag {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.ci-app .ci-empty {
+  padding: 36px;
+  text-align: center;
+  color: var(--mut);
+  grid-column: 1/-1;
+}
+.ci-app .ci-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin-top: 19px;
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+.ci-app .ci-stat {
+  padding-left: 18px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-left: 1px solid var(--edge);
+}
+.ci-app .ci-stat:first-child {
+  border: none;
+  padding: 0;
+}
+.ci-app .ci-stat b {
+  display: block;
+  font-size: 25px;
+  line-height: 1.23;
+}
+.ci-app .ci-stat small {
+  font-size: 12px;
+}
+.ci-app .ci-avatar {
+  width: 39px;
+  height: 39px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  flex: none;
+  font-size: 17px;
+  font-weight: 650;
+}
+.ci-app .ci-avatar svg {
+  width: 20px;
+  height: 20px;
+}
+.ci-app .ci-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.ci-app .ci-sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+.ci-app .ci-list {
+  overflow: hidden;
+}
+.ci-app .ci-row,
+.ci-app .ci-head {
+  display: grid;
+  grid-template-columns: minmax(124px, 1.28fr) minmax(96px, 1fr) minmax(90px, 0.9fr) 53px 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  width: 100%;
+  text-align: left;
+}
+.ci-app .ci-row {
+  border-top: 1px solid var(--edge);
+  font-size: 13px;
+  line-height: 1.65;
+  min-height: 80px;
+}
+.ci-app .ci-row.ci-active {
+  box-shadow: inset 3px 0 var(--blue);
+  background: color-mix(in srgb, var(--sky) 72%, var(--paper));
+}
+.ci-app .ci-row:hover {
+  border-color: var(--edge);
+}
+.ci-app .ci-row .ci-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 14px;
+}
+.ci-app .ci-row b {
+  font-weight: 600;
+}
+.ci-app .ci-row .ci-name {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-width: 0;
+}
+.ci-app .ci-name > span:last-child,
+.ci-app .ci-truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ci-app .ci-name small {
+  display: block;
+  font-size: 11px;
+}
+.ci-app .ci-head {
+  padding-block: 11px;
+  font-size: 12px;
+  color: var(--mut);
+  background: color-mix(in srgb, var(--pale) 70%, var(--paper));
+}
+.ci-app .ci-row .ci-tag {
+  justify-self: start;
+}
+.ci-app .ci-row > svg {
+  color: var(--mut);
+  width: 15px;
+}
+.ci-app .ci-foot {
+  padding: 13px 16px;
+  border-top: 1px solid var(--edge);
+  font-size: 12px;
+  color: var(--mut);
+}
+.ci-app .ci-detail .ci-name {
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ci-app .ci-detail .ci-name small {
+  font-size: 12px;
+}
+.ci-app .ci-note {
+  padding: 12px 14px;
+  background: var(--sky);
+  margin: 13px 0;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.ci-app .ci-note.ci-warn {
+  background: var(--cream);
+  color: var(--ink);
+}
+.ci-app .ci-note > div {
+  margin-bottom: 3px;
+  font-weight: 650;
+}
+.ci-app .ci-timeline {
+  margin: 15px 0 0;
+}
+.ci-app .ci-event {
+  display: grid;
+  grid-template-columns: 23px 1fr;
+  position: relative;
+  gap: 10px;
+  padding-bottom: 18px;
+}
+.ci-app .ci-event .ci-point {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  background: var(--pale);
+  height: 23px;
+  width: 23px;
+}
+.ci-app .ci-event .ci-point.ci-ok {
+  background: var(--mint);
+}
+.ci-app .ci-event .ci-point.ci-warn {
+  background: var(--cream);
+}
+.ci-app .ci-event .ci-point.ci-blue {
+  background: var(--sky);
+}
+.ci-app .ci-event .ci-point.ci-bad {
+  background: var(--pink);
+}
+.ci-app .ci-event svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.3;
+}
+.ci-app .ci-event:not(:last-child):before {
+  content: '';
+  position: absolute;
+  top: 23px;
+  bottom: 0;
+  left: 11px;
+  width: 1px;
+  background: var(--edge);
+}
+.ci-app .ci-event b {
+  font-size: 13px;
+}
+.ci-app .ci-event p {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--mut);
+}
+.ci-app .ci-event:last-child {
+  padding-bottom: 3px;
+}
+.ci-app .ci-detail .ci-btn {
+  flex: 1;
+}
+.ci-app .ci-detail .ci-segment {
+  margin-top: 15px;
+  background: var(--pale);
+}
+.ci-app .ci-detail .ci-segment button {
+  flex: 1;
+  justify-content: center;
+}
+.ci-app .ci-detail .ci-segment .ci-active {
+  background: var(--paper);
+  box-shadow: var(--depth);
+}
+.ci-app .ci-providers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ci-app .ci-providers .ci-card {
+  padding: 16px;
+}
+.ci-app .ci-providers .ci-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ci-app .ci-kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.ci-app .ci-kv span {
+  color: var(--mut);
+}
+@container inspect (min-width:1420px) {
+  .ci-app .ci-workspace {
+    padding: 24px;
+  }
+  .ci-app .ci-account {
+    padding: 14px;
+  }
+  .ci-app .ci-row,
+  .ci-app .ci-head {
+    grid-template-columns: 1.35fr 1fr 1fr 80px 20px;
+  }
+  .ci-app .ci-fields {
+    gap: 13px 16px;
+  }
+}
+@container inspect (max-width:1179px) {
+  .ci-app .ci-accounts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ci-app .ci-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ci-app .ci-workspace {
+    padding: 16px;
+  }
+  .ci-app .ci-row,
+  .ci-app .ci-head {
+    grid-template-columns: 1.4fr 1fr 0.95fr 14px;
+  }
+  .ci-app .ci-row .ci-when,
+  .ci-app .ci-head .ci-when {
+    display: none;
+  }
+}
+@container inspect (max-width:970px) {
+  .ci-app .ci-workspace {
+    padding: 12px;
+  }
+  .ci-app .ci-accounts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .ci-app .ci-fields {
+    gap: 10px;
+  }
+  .ci-app .ci-account {
+    padding: 10px;
+  }
+  .ci-app .ci-pad {
+    padding: 15px;
+  }
+  .ci-app .ci-filter .ci-search {
+    margin-left: auto;
+  }
+  .ci-app .ci-filter {
+    gap: 8px;
+  }
+  .ci-app .ci-filters {
+    gap: 4px;
+  }
+  .ci-app .ci-filters button,
+  .ci-app .ci-segment button {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .ci-app .ci-filter .ci-search input {
+    width: 160px;
+  }
+  .ci-app .ci-panel h2 {
+    font-size: 18px;
+  }
+  .ci-app .ci-btn {
+    font-size: 12px;
+    padding: 7px 10px;
+  }
+  .ci-app .ci-count {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .ci-app .ci-count b {
+    font-size: 12px;
+  }
+  .ci-app .ci-stat {
+    gap: 8px;
+    padding-left: 12px;
+  }
+  .ci-app .ci-stat b {
+    font-size: 22px;
+  }
+  .ci-app .ci-split {
+    grid-template-columns: minmax(0, 1.3fr) minmax(285px, 1fr);
+    gap: 10px;
+  }
+  .ci-app .ci-row,
+  .ci-app .ci-head {
+    grid-template-columns: 1.4fr 1fr 0.93fr 12px;
+    gap: 5px;
+    padding: 13px 10px;
+  }
+  .ci-app .ci-row {
+    font-size: 12px;
+  }
+  .ci-app .ci-row .ci-name {
+    gap: 5px;
+  }
+  .ci-app .ci-row .ci-name .ci-avatar {
+    display: none;
+  }
+  .ci-app .ci-row .ci-tag {
+    font-size: 11px;
+    padding: 3px 5px;
+  }
+  .ci-app .ci-name small {
+    font-size: 11px;
+  }
+  .ci-app .ci-detail.ci-pad {
+    padding: 13px;
+  }
+  .ci-app .ci-detail .ci-btn {
+    padding-inline: 8px;
+  }
+  .ci-app .ci-desc {
+    font-size: 12px;
+  }
+}
+@container inspect (max-width:800px) {
+  .ci-app .ci-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ci-app .ci-filters button {
+    padding: 4px 7px;
+  }
+  .ci-app .ci-filter .ci-search input {
+    width: 146px;
+  }
+  .ci-app .ci-filter .ci-filters {
+    margin-left: 0;
+  }
+  .ci-app .ci-stats {
+    margin-top: 14px;
+  }
+  .ci-app .ci-stat .ci-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .ci-app .ci-split .ci-row,
+  .ci-app .ci-split .ci-head {
+    grid-template-columns: 1.26fr 1fr 0.9fr 13px;
+  }
+  .ci-app .ci-account .ci-email {
+    font-size: 13px;
+  }
+  .ci-app .ci-editorfoot small {
+    font-size: 11px;
+  }
+  .ci-app .ci-filter {
+    margin: 12px 0;
+  }
+  .ci-app .ci-small {
+    font-size: 11px;
+  }
+}
+@container inspect (max-width:690px) {
+  .ci-app .ci-split,
+  .ci-app .ci-providers {
+    grid-template-columns: 1fr;
+  }
+  .ci-app .ci-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ci-app .ci-accounts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ci-app .ci-stat .ci-avatar {
+    display: none;
+  }
+  .ci-app .ci-stat {
+    padding-left: 9px;
+  }
+  .ci-app .ci-stat small {
+    font-size: 11px;
+  }
+  .ci-app .ci-stat b {
+    font-size: 19px;
+  }
+  .ci-app .ci-workspace {
+    padding: 10px;
+  }
+  .ci-app .ci-pad {
+    padding: 13px;
+  }
+  .ci-app .ci-editorfoot small {
+    display: none;
+  }
+  .ci-app .ci-split .ci-row,
+  .ci-app .ci-split .ci-head {
+    grid-template-columns: 1.3fr 1fr 0.9fr 14px;
+  }
+  .ci-app .ci-row {
+    min-height: 66px;
+  }
+  .ci-app .ci-split .ci-row .ci-name .ci-avatar {
+    display: flex;
+  }
+  .ci-app .ci-filter .ci-search {
+    order: 2;
+    flex: 1;
+  }
+  .ci-app .ci-search input,
+  .ci-app .ci-filter .ci-search input {
+    width: 100%;
+  }
+  .ci-app .ci-fields label,
+  .ci-app .ci-fields input,
+  .ci-app .ci-fields select,
+  .ci-app .ci-fields .ci-read {
+    font-size: 12px;
+  }
+  .ci-app .ci-btn {
+    font-size: 12px;
+  }
+  .ci-app .ci-numbers {
+    gap: 4px;
+  }
+  .ci-app .ci-commands {
+    gap: 6px;
+  }
+}
+@container inspect (max-width:495px) {
+  .ci-app .ci-workspace {
+    padding: 8px;
+  }
+  .ci-app .ci-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ci-app .ci-panel h2 {
+    font-size: 16px;
+  }
+  .ci-app .ci-panel h2 svg {
+    width: 18px;
+  }
+  .ci-app .ci-tag.ci-pill {
+    font-size: 11px;
+    padding: 3px 7px;
+  }
+  .ci-app .ci-account .ci-email {
+    font-size: 12px;
+  }
+  .ci-app .ci-account .ci-plan {
+    font-size: 9px;
+  }
+  .ci-app .ci-account .ci-spread {
+    flex-wrap: wrap;
+  }
+  .ci-app .ci-evidence {
+    padding: 5px;
+  }
+  .ci-app .ci-account {
+    padding: 7px;
+  }
+  .ci-app .ci-account small,
+  .ci-app .ci-account .ci-mut {
+    font-size: 10px;
+  }
+  .ci-app .ci-evidence p {
+    font-size: 11px;
+  }
+  .ci-app .ci-split .ci-row .ci-name .ci-avatar {
+    display: none;
+  }
+  .ci-app .ci-filter .ci-search {
+    flex-basis: 100%;
+  }
+  .ci-app .ci-filters {
+    gap: 5px;
+  }
+  .ci-app .ci-detail .ci-btn {
+    flex: 1;
+  }
+  .ci-app .ci-panel .ci-desc {
+    margin-top: 10px;
+  }
+  .ci-app .ci-commands .ci-btn {
+    padding-inline: 8px;
+  }
+  .ci-app .ci-count {
+    padding: 4px 6px;
+  }
+  .ci-app .ci-segment {
+    max-width: 100%;
+  }
+  .ci-app .ci-segment button {
+    padding: 5px 7px;
+  }
+  .ci-app .ci-stat b {
+    font-size: 20px;
+  }
+  .ci-app .ci-stat small {
+    white-space: nowrap;
+  }
+}
+.ci-app .ci-account:focus-visible {
+  outline: 2px solid var(--blue);
+}
+.ci-app .ci-segment {
+  flex-wrap: wrap;
+}
+@container inspect (max-width:690px) {
+  .ci-app .ci-workspace {
+    min-height: 0;
+  }
+}
+@container inspect (max-width:495px) {
+  .ci-app .ci-fields {
+    gap: 9px 7px;
+  }
+  .ci-app .ci-account .ci-spread .ci-email {
+    flex-basis: 100%;
+  }
+  .ci-app .ci-account .ci-spread .ci-plan {
+    display: none;
+  }
+}
+@container inspect (max-width:495px) {
+  .ci-app .ci-filter .ci-grow {
+    display: none;
+  }
+  .ci-app .ci-filter .ci-search {
+    flex-basis: 70%;
+    order: 1;
+  }
+  .ci-app .ci-filter > .ci-ico {
+    order: 2;
+  }
+  .ci-app .ci-filter .ci-segment {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .ci-app .ci-filter .ci-segment button {
+    padding: 5px 3px;
+    font-size: 11px;
+  }
+  .ci-app .ci-filter .ci-segment button:first-child {
+    max-width: 56px;
+    overflow: hidden;
+    display: block;
+    text-overflow: ellipsis;
+  }
+  .ci-app .ci-filter .ci-segment:has(svg) button:first-child {
+    max-width: none;
+    display: flex;
+  }
+  .ci-app .ci-filter .ci-segment:has(svg) {
+    justify-content: flex-start;
+  }
+  .ci-app .ci-accounts {
+    gap: 6px;
+  }
+  .ci-app .ci-panel .ci-desc {
+    line-height: 1.6;
+  }
+}
+
+/* Keep the native platform switcher, page registry and More menu intact.
+   The three additional tabs do not use any of the five saved positions. */
+.codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+  --ci-nav-gap: 10px;
+  --ci-nav-ink: #6d7d95;
+  --ci-nav-blue: #205fe8;
+  --ci-nav-sky: #e9f1ff;
+  --ci-nav-edge: #dce4ee;
+  --ci-nav-bg: linear-gradient(112deg, #fff, #f3f6fb);
+  display: flex;
+  padding-inline: 20px;
+  gap: var(--ci-nav-gap);
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--ci-nav-edge);
+  background: var(--ci-nav-bg);
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', var(--font-sans, sans-serif);
+}
+[data-theme='dark'] .codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+  --ci-nav-ink: #9bacbf;
+  --ci-nav-blue: #78aaff;
+  --ci-nav-sky: #18335c;
+  --ci-nav-edge: #2c3c55;
+  --ci-nav-bg: linear-gradient(110deg, #101b32, #102735);
+}
+.codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-tabs.filter-tabs {
+  gap: var(--ci-nav-gap);
+  background: none;
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+  backdrop-filter: none;
+  padding: 0;
+  width: auto;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+.codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  font:
+    550 14px/1.55 'Segoe UI',
+    'Microsoft YaHei UI',
+    'PingFang SC',
+    var(--font-sans, sans-serif);
+  gap: 7px;
+  padding: 17px 10px 15px;
+  color: var(--ci-nav-ink);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  height: auto;
+  min-height: 0;
+}
+.codex-accounts-page .codex-page-navigation .page-tabs:has(.ci-nav-start) .tab-icon {
+  display: block;
+  width: 1.22em;
+  height: 1.22em;
+  flex: none;
+  stroke-width: 1.85;
+}
+.codex-accounts-page
+  .codex-page-navigation
+  .page-tabs.filter-tabs:has(.ci-nav-start)
+  > .filter-tab:is(.active, :hover) {
+  color: var(--ci-nav-blue);
+}
+.codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab.active {
+  font-weight: 700;
+}
+.codex-accounts-page
+  .codex-page-navigation
+  .page-tabs.filter-tabs:has(.ci-nav-start)
+  > .filter-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 0;
+  height: 3px;
+  background: var(--ci-nav-blue);
+  border-radius: 10px;
+}
+.codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-tabs-trailing {
+  margin-inline-start: auto;
+  flex: none;
+}
+.codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger {
+  background: var(--ci-nav-sky);
+  color: var(--ci-nav-blue);
+  padding: 8px 13px;
+  gap: 8px;
+  border: 0;
+  border-radius: 9px;
+  height: auto;
+}
+.codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger-label {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.55;
+  letter-spacing: normal;
+}
+.codex-accounts-page .codex-page-navigation .page-tabs .filter-tab:has(.ci-nav-start) {
+  margin-inline-start: var(--ci-nav-gap);
+}
+.codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger svg {
+  width: 1.22em;
+  height: 1.22em;
+}
+.codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger {
+  font:
+    650 15px/1.55 'Segoe UI',
+    'Microsoft YaHei UI',
+    'PingFang SC',
+    var(--font-sans, sans-serif);
+  box-shadow: none;
+}
+.codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-more-trigger {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.codex-accounts-page:has(> .ci-app) {
+  row-gap: 0;
+}
+.codex-accounts-page > .ci-app > .ci-workspace {
+  border-radius: 0 0 12px 12px;
+  min-height: 650px;
+}
+@container account-header (min-width:1420px) {
+  .codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+    --ci-nav-gap: 18px;
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+    font-size: 16px;
+  }
+}
+@container account-header (max-width:1179px) {
+  .codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+    --ci-nav-gap: 3px;
+    padding-inline: 12px;
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+}
+@container account-header (max-width:970px) {
+  .codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+    --ci-nav-gap: 3px;
+    padding-inline: 7px;
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+    font-size: 12px;
+    padding: 15px 5px;
+    gap: 4px;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger {
+    padding: 7px 9px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger-label {
+    font-size: 13px;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-more-trigger span {
+    display: none;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-more-trigger {
+    padding: 6px;
+  }
+}
+@container account-header (max-width:800px) {
+  .codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+    --ci-nav-gap: 0px;
+    padding-inline: 4px;
+    justify-content: space-between;
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+    padding: 14px 4px;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger svg {
+    width: 1.22em;
+    height: 1.22em;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-tabs-trailing {
+    margin: 0;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-more-trigger {
+    height: 29px;
+    width: 29px;
+    padding: 5px;
+    justify-content: center;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger-label {
+    font-size: 12px;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .platform-group-switcher-trigger-caret {
+    display: none;
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs:has(.ci-nav-start) .tab-icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+@container account-header (min-width:691px) and (max-width:800px) {
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-tabs.filter-tabs {
+    flex: 1 1 auto;
+    justify-content: space-between;
+    margin-inline: max(0px, (100cqw - 707px) / 10);
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs .filter-tab:has(.ci-nav-start) {
+    margin-inline-start: max(0px, (100cqw - 707px) / 10);
+  }
+}
+@container account-header (min-width:691px) and (max-width:707px) {
+  .codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+    padding-inline: 3px;
+  }
+}
+@container account-header (min-width:496px) and (max-width:690px) {
+  .codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+    flex-wrap: wrap;
+    gap: 0 6px;
+    justify-content: flex-start;
+    padding: 4px 8px 0;
+    .page-tabs-leading {
+      margin-inline-end: auto;
+    }
+    .page-tabs.filter-tabs {
+      display: contents;
+    }
+    .filter-tab:not(:has(.ci-nav-start, .ci-nav-extra)) {
+      font-size: 10.5px;
+      padding-inline: 1px;
+    }
+    .filter-tab:not(:has(.ci-nav-start, .ci-nav-extra)) .tab-icon {
+      display: none;
+    }
+    .page-tabs-trailing {
+      order: 1;
+    }
+    &::after {
+      content: '';
+      order: 2;
+      flex-basis: 100%;
+    }
+    .filter-tab:has(.ci-nav-start, .ci-nav-extra) {
+      order: 3;
+      flex: 1;
+      font-size: 13px;
+      padding: 10px 0;
+    }
+  }
+}
+@container account-header (max-width:495px) {
+  .codex-accounts-page .codex-page-navigation.page-tabs-row:has(.ci-nav-start) {
+    flex-wrap: wrap;
+    padding: 4px 8px 0;
+  }
+  .codex-accounts-page .codex-page-navigation:has(.ci-nav-start) .page-tabs.filter-tabs {
+    order: 1;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+    flex: 1 0 19%;
+    font-size: 11px;
+    padding: 8px 3px;
+  }
+  .codex-accounts-page
+    .codex-page-navigation
+    .page-tabs.filter-tabs:has(.ci-nav-start)
+    > .filter-tab:has(.ci-nav-start, .ci-nav-extra) {
+    flex-basis: 30%;
+    font-size: 13px;
+    padding: 10px 0;
+  }
+}
+@container account-header (max-width:495px) {
+  .codex-accounts-page
+    .codex-page-navigation.page-tabs-row:has(.ci-nav-start):has(
+      .filter-tab.active :is(.ci-nav-start, .ci-nav-extra)
+    ) {
+    flex-wrap: nowrap;
+    gap: 3px;
+    .page-tabs.filter-tabs {
+      order: 0;
+      flex: 1 1 auto;
+      flex-wrap: nowrap;
+      gap: 3px;
+      overflow: auto;
+    }
+    .platform-group-switcher-trigger {
+      padding: 5px;
+      gap: 3px;
+    }
+    .platform-group-switcher-trigger svg {
+      width: 13px;
+      height: 13px;
+    }
+    .page-more-trigger {
+      width: 21px;
+      height: 21px;
+      padding: 2px;
+    }
+    .page-tabs.filter-tabs > .filter-tab:has(.ci-nav-start, .ci-nav-extra) {
+      font-size: 12px;
+      padding: 12px 0;
+      flex: 1 1 auto;
+    }
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs:has(.ci-nav-start) .tab-icon {
+    display: none;
+  }
+  .codex-accounts-page .codex-page-navigation .page-tabs.filter-tabs:has(.ci-nav-start) > .filter-tab {
+    font-size: 10.5px;
+    padding-inline: 1px;
+  }
+}
+@container inspect (max-width:690px) {
+  .codex-accounts-page > .ci-app > .ci-workspace {
+    min-height: 0;
+  }
+}
+.ci-app .ci-recovery-actions button:not(.ci-btn) {
+  border-radius: 8px;
+  color: white;
+  min-height: 34px;
+  padding: 6px 12px;
+  background: linear-gradient(108deg, #2563eb, #0397ad);
+  flex: 1;
+  font-weight: 600;
+}
+.ci-app .ci-recovery-actions .inspection-line {
+  margin: 0;
+}
+.ci-app .ci-recovery-actions .inspection-line span {
+  flex-basis: 100%;
+}
+.ci-app .ci-recovery-actions button:not(.ci-btn):last-child:not(:only-child) {
+  background: var(--pale);
+  color: var(--ink);
+}
+.ci-app .ci-detail .ci-name {
+  min-width: 0;
+  max-width: 100%;
+}
+.ci-app .ci-kv .ci-tag.ci-warn {
+  color: var(--orange);
+}
+
+.ci-app :is(button, input, select) {
+  box-sizing: border-box;
+  margin: 0;
+  font-family: inherit;
+}
+.ci-app button {
+  box-shadow: none;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.ci-app .ci-workspace {
+  border-radius: var(--rad);
+  overflow-wrap: anywhere;
+}
+.ci-app .ci-btn:disabled,
+.ci-app button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.ci-app .ci-fields fieldset,
+.ci-app fieldset.ci-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.ci-app .ci-fields .ci-read {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.ci-app .ci-read .ci-dot {
+  margin-right: 6px;
+}
+.ci-app .ci-evidence img.ci-picture {
+  object-fit: contain;
+  background: white;
+}
+.ci-app .ci-account {
+  display: block;
+  width: 100%;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  box-shadow: var(--depth);
+}
+.ci-app .ci-account:focus-visible {
+  outline: 2px solid var(--blue);
+}
+.ci-app .ci-account .ci-email {
+  text-align: left;
+}
+.ci-app .ci-row {
+  border-radius: 0;
+}
+.ci-app .ci-list .ci-row {
+  border-top: 1px solid var(--edge);
+}
+.ci-app .ci-feedback {
+  padding: 10px 12px;
+  margin-top: 12px;
+  background: var(--cream);
+  color: var(--ink);
+  border-radius: 9px;
+  font-size: 13px;
+}
+.ci-app .ci-feedback button:not(.ci-primary) {
+  color: var(--blue);
+  margin-left: 6px;
+}
+.ci-app .ci-workspace .ci-status {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+  color: var(--mut);
+  margin-top: 14px;
+  font-size: 12px;
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  > button {
+    flex: none;
+  }
+}
+.ci-app .ci-status .ci-btn {
+  color: var(--blue);
+  background: transparent;
+  font-size: 12px;
+  border: 0;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+}
+.ci-app .ci-identity-link {
+  max-width: 100%;
+  text-align: left;
+  min-width: 0;
+  border-radius: 8px;
+}
+.ci-app .ci-identity-link:hover b {
+  color: var(--blue);
+}
+.ci-app .ci-fields select:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+.ci-app .ci-status svg {
+  width: 14px;
+}
+.ci-app .ci-kv {
+  align-items: center;
+}
+.ci-app .ci-detail .ci-note .ci-kv {
+  font-weight: 400;
+}
+.ci-app .ci-detail .ci-note .ci-kv b {
+  font-weight: 600;
+}
+.ci-app .ci-fields input:disabled {
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+.ci-app .ci-segment button {
+  text-transform: none;
+}
+.ci-app .ci-panel h2 {
+  color: var(--ink);
+}
+.ci-app .ci-workspace .ci-list,
+.ci-app .ci-workspace .ci-detail {
+  align-self: start;
+}
+.ci-app .ci-notice {
+  font-size: 12px;
+  color: var(--mut);
+  margin-top: 10px;
+}
+.ci-app .ci-empty button {
+  margin-top: 12px;
+}
+.ci-app .ci-jump {
+  margin-bottom: 12px;
+}
+@container inspect (max-width:690px) {
+  .ci-app .ci-list {
+    max-height: 540px;
+    overflow: auto;
+  }
+  .ci-app .ci-row .ci-name {
+    overflow: hidden;
+  }
+}

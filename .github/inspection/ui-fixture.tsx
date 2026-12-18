@@ -1,85 +1,279 @@
-import { inspectedAccounts, useInspectionOverview, InspectionBadge } from '../../src/components/codex/inspection/Overview';
+import '../../src/App.css';
+import { codexPageRegistry } from '../../src/components/codex/codexPageRegistry';
+import {
+  inspectedAccounts,
+  useInspectionOverview,
+  InspectionBadge,
+} from '../../src/components/codex/inspection/Overview';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AddMenu, InspectionActions } from '../../src/components/codex/inspection/Entries';
-import { InspectionPanel } from '../../src/components/codex/inspection/InspectionPanel';
+import { CodexOverviewTabsHeader } from '../../src/components/CodexOverviewTabsHeader';
+import { InspectionPanel, InspectionWorkspace } from '../../src/components/codex/inspection/InspectionPanel';
 import { CODEX_PELICAN_DEFAULT_PROMPT } from '../../src/types/codexPelican';
 import { accountKey } from '../../src/components/codex/inspection/service';
 
-const accounts = [{ id: 'sample', email: 'sample@example.invalid', name: '模拟成员一' },
+const accounts = [
+  { id: 'sample', email: 'sample@example.invalid', name: '模拟成员一' },
   { id: 'second', email: 'other@example.invalid', name: '模拟成员二' },
-  { id: 'other', email: 'other2@example.invalid', name: '其他分组' }];
+  { id: 'other', email: 'other2@example.invalid', name: '其他分组' },
+];
+const apiIds = ['sample'];
 const selected = new Set(['sample']);
 const job = { id: 'mock', label: 's***', status: 'phone_otp', started: 614000, updated: 789000 };
-const round = { result: 'failed', reason: 'wrong_answer', at: 2000, model: 'test', effort: 'high',
-  plannedCount: 3, completedCount: 3, passedCount: 2 };
+const round = {
+  result: 'failed',
+  reason: 'wrong_answer',
+  at: 2000,
+  model: 'test',
+  effort: 'high',
+  plannedCount: 3,
+  completedCount: 3,
+  passedCount: 2,
+};
 const monitor = { enabled: false, running: false, lastCheckAt: 1000 };
-const pool = { connected: true, quality: { ...monitor,
-  settings: { model: 'test', bankMode: 'builtin', effort: 'high', intervalMinutes: 60, concurrency: 2, scheduleType: 'interval' },
-  records: [{ id: 'sample', phase: 'active', failStreak: 1, history: [round], lastCheckedAt: 2000 }] },
-  auth: { ...monitor, records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }] } };
-let poolOffline = false, jobsOffline = false, offline = false, malformed = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
-let smsReads = 0, smsOffline = false, readOnly = false;
-const smsWrites = [];
+const pool = {
+  connected: true,
+  quality: {
+    ...monitor,
+    settings: {
+      model: 'test',
+      bankMode: 'builtin',
+      effort: 'high',
+      intervalMinutes: 60,
+      concurrency: 2,
+      scheduleType: 'interval',
+    },
+    records: [{ id: 'sample', phase: 'active', failStreak: 1, history: [round], lastCheckedAt: 2000 }],
+  },
+  auth: {
+    ...monitor,
+    records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }],
+  },
+};
+let poolOffline = false,
+  jobsOffline = false,
+  offline = false,
+  malformed = false,
+  reads = 0,
+  writes = 0,
+  opened = '',
+  native = 0,
+  added = 0;
+let smsReads = 0,
+  smsOffline = false,
+  readOnly = false;
+const smsWrites = [],
+  checks = [];
+let finishCheck,
+  holdCheck = false,
+  badJob = false,
+  detailError = false,
+  smsRead = false;
+const cardImages = [];
+const safePixel =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
 const sms = { providers: ['示例平台'], limits: { cents: 45, attempts: null } };
-window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
-  if (cmd === 'inspection_update_status' && args.check === false) return 'current';
-  if (cmd === 'plugin:opener|open_url') { opened = args.url; return; }
-  if (cmd === 'codex_pelican_history') return { items: [true, false].map(hasHtml => ({
-    prompt: CODEX_PELICAN_DEFAULT_PROMPT, items: [{ accountId: 'sample', status: 'completed', hasHtml }]
-  })) };
-  if (cmd === 'codex_pelican_artifact') return { html: '<svg onload="alert(1)"><script>CANARY_SECRET</script><image href="https://example.invalid"/><circle r="4" fill="url(https://example.invalid)"/></svg>' };
-  if (cmd !== 'codex_inspection') throw Error('unexpected command');
-  if (['save','configure','check','retryImport'].includes(args.query.kind)) writes++;
-  if (offline || (args.query.kind === 'pool' ? poolOffline : jobsOffline)) throw 'offline';
-  reads++;
-  if (malformed) return { ...pool, quality: { ...pool.quality, records: null } };
-  if (args.query.kind === 'jobs') return { page: args.query.page, pages: 2, readOnly,
-    jobs: args.query.page === 2 ? [{ ...job, id: 'other', label: 'z***', status: 'completed' }] : [job] };
-  if (args.query.kind === 'detail') return { ...job, sms: '等待短信超时', delivery: '送达情况未知',
-    provider: '模拟任务平台', automation: false, failedCancellations: 1, readOnly };
-  if (args.query.kind === 'smsSettings') {
-    smsReads++;
-    if (smsOffline) throw 'incompatible';
-    return structuredClone(sms);
-  }
-  if (args.query.kind === 'stopSms' || args.query.kind === 'restrictSms') {
-    if (!args.query.confirmed) throw 'invalid';
-    if (args.query.kind === 'restrictSms' && args.query.original.cents !== sms.limits.cents) throw 'changed';
-    smsWrites.push(args.query);
-    if (args.query.kind === 'stopSms') return { stopped: true };
-    sms.limits = args.query.limits;
-    return sms;
-  }
-  return pool;
-} };
+window.__TAURI_INTERNALS__ = {
+  invoke: async (cmd, args) => {
+    if (cmd === 'inspection_update_status' && args.check === false) return 'current';
+    if (cmd === 'plugin:opener|open_url') {
+      opened = args.url;
+      return;
+    }
+    if (cmd === 'codex_pelican_history')
+      return {
+        items: [true, false].map((hasHtml) => ({
+          prompt: CODEX_PELICAN_DEFAULT_PROMPT,
+          items: [{ accountId: 'sample', status: 'completed', hasHtml }],
+        })),
+      };
+    if (cmd === 'codex_pelican_artifact')
+      return {
+        html: '<svg onload="alert(1)"><script>CANARY_SECRET</script><image href="https://example.invalid"/><circle r="4" fill="url(https://example.invalid)"/></svg>',
+      };
+    if (cmd !== 'codex_inspection') throw Error('unexpected command');
+    if (['save', 'configure', 'check', 'retryImport'].includes(args.query.kind)) writes++;
+    if (offline || (args.query.kind === 'pool' ? poolOffline : jobsOffline)) throw 'offline';
+    reads++;
+    const q = args.query;
+    if (q.kind === 'check') {
+      if (!q.confirmed || !q.version) throw Error('missing consent');
+      checks.push(q);
+      if (holdCheck)
+        await new Promise((resolve) => {
+          finishCheck = resolve;
+        });
+    }
+    if (q.kind === 'image') {
+      cardImages.push(q);
+      return { png: safePixel };
+    }
+    if (q.kind === 'detail' && badJob) return { ...job, id: 'wrong', label: 'CANARY_ERROR' };
+    if (q.kind === 'detail' && detailError) throw 'incompatible';
+    if (q.kind === 'detail' && smsRead)
+      return {
+        ...job,
+        delivery: '助手已读取',
+        sms: '已提交',
+        provider: '模拟任务平台',
+        pendingCancellations: 2,
+      };
+    if (malformed) return { ...pool, quality: { ...pool.quality, records: null } };
+    if (args.query.kind === 'jobs')
+      return {
+        page: args.query.page,
+        pages: 2,
+        readOnly,
+        jobs: args.query.page === 2 ? [{ ...job, id: 'other', label: 'z***', status: 'completed' }] : [job],
+      };
+    if (args.query.kind === 'detail' && args.query.id === 'other')
+      return { ...job, id: 'other', label: 'z***', status: 'completed', readOnly };
+    if (args.query.kind === 'detail')
+      return {
+        ...job,
+        accepted: true,
+        sms: '等待短信超时',
+        delivery: '送达情况未知',
+        provider: '模拟任务平台',
+        automation: false,
+        failedCancellations: 1,
+        readOnly,
+      };
+    if (args.query.kind === 'smsSettings') {
+      smsReads++;
+      if (smsOffline) throw 'incompatible';
+      return structuredClone(sms);
+    }
+    if (args.query.kind === 'stopSms' || args.query.kind === 'restrictSms') {
+      if (!args.query.confirmed) throw 'invalid';
+      if (args.query.kind === 'restrictSms' && args.query.original.cents !== sms.limits.cents) throw 'changed';
+      smsWrites.push(args.query);
+      if (args.query.kind === 'stopSms') return { stopped: true };
+      sms.limits = args.query.limits;
+      return sms;
+    }
+    return structuredClone({ ...pool, readOnly });
+  },
+};
 function Fixture() {
-  const [view, change] = useState(null);
-  const overview = useInspectionOverview(accounts, true);
-  const visible = inspectedAccounts({ accounts, groups: [], searchQuery: '模拟', tagFilter: [], filterTypes: [],
-    groupFilter: [], resolveDisplayName: a => a.name, compareAccounts: () => 0 }, overview.matching);
-  const open = view === 'quality' || view === 'auth';
-  return <>
-    <input value="保留筛选" readOnly />
-    <AddMenu title="添加账号" add={() => added++} jobs={() => change('jobs')} />
-    <InspectionActions title="账号测智" measure={() => native++} open={open} toggle={() => change(open ? null : 'quality')} />
-    <InspectionPanel overview={overview} authorize={() => {}} accounts={accounts} selected={selected} view={view} change={change}><div>原始列表{visible.map(a => <div key={a.id}>{a.name}<InspectionBadge id={a.id} /></div>)}</div></InspectionPanel>
-  </>;
+  const [view, change] = useState('overview');
+  const overview = useInspectionOverview(accounts, view === 'overview');
+  const visible = inspectedAccounts(
+    {
+      accounts,
+      groups: [],
+      searchQuery: '模拟',
+      tagFilter: [],
+      filterTypes: [],
+      groupFilter: [],
+      resolveDisplayName: (a) => a.name,
+      compareAccounts: () => 0,
+    },
+    overview.matching,
+  );
+  const tabs = ['overview', 'providers', 'wakeup', 'sessions', 'quota-history'];
+  const pageRegistry = codexPageRegistry(
+    (key) =>
+      ({
+        'overview.title': '账号总览',
+        'codex.modelProviders.tab': '模型供应商',
+        'codex.wakeup.tab': '唤醒任务',
+        'codex.sessionManager.title': '会话管理',
+        'codex.quotaHistory.title': '额度趋势',
+      })[key] ?? key,
+  );
+  return (
+    <div className="codex-accounts-page">
+      <CodexOverviewTabsHeader tabs={tabs} pageRegistry={pageRegistry} active={view} onTabChange={change} />
+      {view === 'overview' && (
+        <>
+          <input value="保留筛选" readOnly />
+          <button onClick={() => added++}>添加账号</button>
+          <button onClick={() => native++}>账号测智</button>
+          <InspectionPanel overview={overview} authorize={() => {}} accounts={accounts}>
+            <div>
+              原始列表
+              {visible.map((a) => (
+                <div key={a.id}>
+                  {a.name}
+                  <InspectionBadge id={a.id} />
+                </div>
+              ))}
+            </div>
+          </InspectionPanel>
+        </>
+      )}
+      {['quality', 'auth', 'jobs'].includes(view) && (
+        <InspectionWorkspace
+          view={view}
+          accounts={accounts}
+          apiIds={apiIds}
+          authorize={() => {}}
+          selected={selected}
+          change={change}
+        />
+      )}
+    </div>
+  );
 }
-const wait = () => new Promise(resolve => setTimeout(resolve, 32));
-const check = (ok, why) => { if (!ok) throw new Error(why); };
-const buttons = () => [...document.querySelectorAll('button')].filter(b => b.getClientRects().length);
-const find = text => buttons().find(b => (b.ariaLabel || b.innerText).trim() === text);
-const click = async text => { check(find(text), 'missing ' + text); find(text).click(); await wait(); };
-const has = text => document.body.innerText.includes(text);
+const wait = () => new Promise((resolve) => setTimeout(resolve, 32));
+const check = (ok, why) => {
+  if (!ok) throw new Error(why);
+};
+const buttons = () =>
+  [...document.querySelectorAll('button,[role=button]')].filter((b) => b.getClientRects().length);
+const find = (text) =>
+  buttons().find(
+    (b) =>
+      (b.ariaLabel || b.innerText).trim() === text ||
+      (text === '账号历史' && b.ariaLabel?.startsWith('账号历史 · ')),
+  );
+const click = async (text) => {
+  check(find(text), 'missing ' + text);
+  find(text).click();
+  await wait();
+};
+const has = (text) => document.body.innerText.includes(text);
+async function compareLayout(platform = false) {
+  const root = document.getElementById('root');
+  for (const [width, left, right] of [
+    [1310, 763.4, 492.6],
+    [728, 392.3, 301.8],
+    [390, 374, 374],
+  ]) {
+    root.style.width = width + 'px';
+    await wait();
+    const [a, b] = [
+      ...document.querySelectorAll(platform ? '.ci-providers>.ci-card' : '.ci-split>.ci-card'),
+    ].map((el) => el.getBoundingClientRect());
+    const cardWidth = width === 1310 ? 629 : width === 728 ? 346 : 374;
+    check(
+      a &&
+        b &&
+        Math.abs(a.width - (platform ? cardWidth : left)) < 1 &&
+        Math.abs(b.width - (platform ? cardWidth : right)) < 1,
+      'preview detail width ' + width,
+    );
+    check(width === 390 ? b.top > a.bottom : Math.abs(a.top - b.top) < 1, 'preview detail placement ' + width);
+    if (!platform)
+      check(
+        document.querySelectorAll('.ci-stat').length === 4 &&
+          document.querySelectorAll('.ci-event').length >= 3,
+        'preview metrics and timeline',
+      );
+  }
+  root.style.width = '';
+  await wait();
+}
 async function exercise() {
   pool.auth.records[0].id = pool.quality.records[0].id = await accountKey('sample');
   pool.auth.records[0].stage = 'healthy';
   createRoot(document.getElementById('root')).render(<Fixture />);
   await wait();
-  check(buttons().filter(b => b.innerText === '自动巡检').length === 1, 'closed state');
-  check(find('账号测智').nextElementSibling === find('自动巡检'), 'button order');
-  for (let i=0; i<20 && !find('查看账号历史'); i++) await wait();
+  const order = buttons().map((b) => b.ariaLabel || b.innerText);
+  check(order.join('|').includes('额度趋势|智力巡检|掉线恢复|登录任务'), 'Codex tab order');
+  check(!find('自动巡检') && find('账号测智') && find('添加账号'), 'original controls only');
+  for (let i = 0; i < 20 && !find('查看账号历史'); i++) await wait();
   check(has('初次异常') && reads === 1, 'single overview read across accounts');
   check(has('巡检未知') && has('模拟成员二'), 'unmatched overview member');
   await click('需处理');
@@ -89,24 +283,92 @@ async function exercise() {
   await click('全部');
   check(has('模拟成员一') && has('模拟成员二') && !has('其他分组'), 'show all members');
   await click('查看账号历史');
-  check(has('原始列表') && has('2/3') && document.querySelector('dialog[open]'), 'direct history keeps overview');
+  check(
+    has('原始列表') && has('2/3') && document.querySelector('dialog[open]'),
+    'direct history keeps overview',
+  );
   document.querySelector('dialog[open]').dispatchEvent(new Event('cancel', { cancelable: true }));
   await wait();
   check(!document.querySelector('dialog[open]') && has('原始列表'), 'cancel returns to overview');
   pool.auth.records[0].stage = 'import_error';
   await click('账号测智');
-  await click('自动巡检');
-  check(!has('原始列表') && has('返回账号总览'), 'replace rather than stack');
+  await click('智力巡检');
+  check(!has('原始列表') && has('鹈鹕智力自动巡检'), 'quality page replaces overview');
+  check(
+    has('单账号间隔') && has('裁判视觉模型名') && has('最近一次') && has('上一次'),
+    'inline settings and paired evidence',
+  );
+  check(
+    has('API 内账号 (1)') && has('非 API 内 (2)') && !has('@example.invalid'),
+    'masked OAuth members by local pool',
+  );
+  await click('非 API 内 (2)');
+  check(has('未测试') && !has('答错'), 'missing records never inherit the previous account');
+  await click('API 内账号 (1)');
 
-  check(has('初次异常') && has('答错'), 'incorrect answer');
-  check(find('自动巡检') && !find('查看账号历史'), 'no stacked accounts');
+  check(has('待复测') && has('答错'), 'incorrect answer');
+  check(!find('自动巡检') && !find('查看账号历史'), 'no stacked accounts');
+  // Measured from the approved standalone preview. Compare the content column,
+  // independent of the WebView sidebar, Windows scale setting and monitor size.
+  for (const [width, columns, inset, cardWidth] of [
+    [1310, 5, 20, 244.4],
+    [728, 3, 12, 228.7],
+    [390, 2, 8, 184],
+  ]) {
+    document.getElementById('root').style.width = width + 'px';
+    await wait();
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const card = box('.ci-account');
+    check(
+      Math.abs(card.width - cardWidth) < 1 &&
+        Math.abs(box('.ci-panel').left - box('.ci-workspace').left - inset) < 1,
+      'preview card geometry ' + width,
+    );
+    check(
+      getComputedStyle(document.querySelector('.ci-accounts')).gridTemplateColumns.split(' ').length ===
+        columns,
+      'preview columns ' + width,
+    );
+    const picture = box('.ci-picture');
+    check(Math.abs(picture.width / picture.height - 1.48) < 0.01, 'preview image ratio');
+    check(document.querySelectorAll('.ci-account .ci-evidence').length === 2, 'paired picture slots');
+    check(
+      document.querySelector('.filter-tab.active .ci-nav-start') &&
+        getComputedStyle(document.querySelector('.filter-tab.active'), '::after').height === '3px',
+      'native tab highlight',
+    );
+    check(
+      getComputedStyle(document.querySelector('.ci-panel')).borderRadius === '14px',
+      'preview panel radius',
+    );
+  }
+  document.getElementById('root').style.width = '';
+  await wait();
+  await click('收起配置');
+  check(!has('单账号间隔') && find('展开配置'), 'collapse inline settings');
+  await click('展开配置');
+  await click('降智');
+  check(find('账号历史'), 'low score filter');
+  await click('正常');
+  check(!find('账号历史') && has('没有匹配的账号'), 'filter hides incorrect answers');
+  await click('全部');
   const trigger = find('账号历史');
   check(trigger, 'focusable account history');
   trigger.focus();
   await click('账号历史');
   check(document.querySelector('dialog[open]') && has('2/3'), 'history drawer');
   const drawer = document.querySelector('dialog[open]');
-  check(drawer.getBoundingClientRect().right >= innerWidth - 1 && drawer.clientWidth <= 540, 'right drawer');
+  check(
+    Math.abs(drawer.getBoundingClientRect().right - document.documentElement.clientWidth) <= 1 &&
+      drawer.clientWidth <= 540,
+    'right drawer ' +
+      [
+        drawer.getBoundingClientRect().right,
+        drawer.clientWidth,
+        innerWidth,
+        document.documentElement.clientWidth,
+      ].join(','),
+  );
   await click('掉线记录');
   check(has('导入未确认'), 'same account authorization');
   await click('查看任务');
@@ -115,72 +377,82 @@ async function exercise() {
   await click('智力记录');
   check(!document.querySelector('img'), 'native history loads only on demand');
   document.querySelector('dialog summary').click();
-  for (let i=0; i<20 && !document.querySelector('img'); i++) await wait();
+  for (let i = 0; i < 20 && !document.querySelector('img'); i++) await wait();
   const img = document.querySelector('img');
-  check(img && !/script|onload|example.invalid|CANARY|url\(/.test(decodeURIComponent(img.src)) && has('缺图'), 'static image');
+  check(
+    img && !/script|onload|example.invalid|CANARY|url\(/.test(decodeURIComponent(img.src)) && has('缺图'),
+    'static image',
+  );
   await click('关闭抽屉');
-  check(document.activeElement?.ariaLabel === '账号历史', 'restore focus');
-  await click('设置');
+  check(document.activeElement?.ariaLabel?.startsWith('账号历史 · '), 'restore focus');
+  await click('保存配置');
   document.querySelector('.inspection-settings input[type=checkbox]').click();
   await wait();
   check(find('保存设置').disabled && has('消耗模型额度'), 'cost consent');
   await click('关闭抽屉');
   await click('掉线恢复');
-  await click('账号历史');
-  check(has('导入未确认') && !has('接码管理'), 'auth');
-  await click('查看任务');
+  check(has('导入失败') && has('恢复记录') && !has('接码管理'), 'auth');
+  await compareLayout();
+  await click('恢复设置');
+  check(has('人工暂停') && has('重试上限'), 'policy viewer');
+  await click('关闭抽屉');
+  await click('立即检查');
+  check(has('不触发登录') && !writes, 'read only check');
+  await click('刷新检查结果');
+  await click('查看登录任务');
   check(find('任务进度') && !has('模拟任务平台'), 'separate task progress');
   await click('接码记录');
-  check(has('接码管理') && has('送达情况未知') && has('最后活动') && has('发起时间'), 'detail');
-  await click('‹ 返回掉线恢复');
-  check(document.querySelector('dialog[open]') && has('导入未确认'), 'return to source account');
+  check(has('短信事件') && has('送达情况未知') && has('短信请求已受理'), 'detail');
+  await click('查看详情');
+  check(has('最后活动') && has('发起时间'), 'exact timestamps');
   await click('关闭抽屉');
-  await click('收起面板');
-  await click('添加账号 / 登录任务');
+  await click('返回掉线恢复');
+  check(has('导入失败') && find('查看登录任务'), 'return to source account');
+  await click('账号总览');
   await click('添加账号');
-  await click('添加账号 / 登录任务');
   await click('登录任务');
-  check(!has('接码管理') && !has('模拟任务平台') && !smsReads && !smsWrites.length, 'list privacy');
+  check(!has('短信事件') && !has('模拟任务平台') && !smsReads && !smsWrites.length, 'list privacy');
   check(has('分类和搜索仅限本页') && find('上一页').disabled, 'first page');
+  await compareLayout();
   await click('下一页');
   check(has('z***') && !has('s***') && find('下一页').disabled, 'second page');
-  const searchPage = async value => {
+  const searchPage = async (value) => {
     const input = document.querySelector('input[type=search]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await wait();
   };
   await searchPage('s***');
-  check(!find('任务详情') && has('暂无匹配'), 'search only current page');
+  check(!find('任务进度') && has('暂无匹配'), 'search only current page');
   await searchPage('Z');
-  await click('任务详情');
-  await click('‹ 返回登录任务');
-  check(has('z***') && document.querySelector('input[type=search]').value === 'Z' && find('下一页').disabled,
-    'remember page and search');
+  await click('接码记录');
+  await click('任务进度');
+  check(
+    has('z***') && document.querySelector('input[type=search]').value === 'Z' && find('下一页').disabled,
+    'remember page and search',
+  );
   await searchPage('');
   await click('上一页');
-  await click('已结束');
-  check(!find('任务详情') && has('暂无匹配'), 'jobs filter');
+  await click('已完成');
+  check(!find('任务进度') && has('暂无匹配'), 'jobs filter');
   await click('需处理');
-  await click('任务详情');
-  await click('‹ 返回登录任务');
-  check(document.activeElement === find('任务详情'), 'task focus');
-  check(find('需处理').ariaPressed === 'true' && find('任务详情'), 'restore job filter');
+  check(find('需处理').ariaPressed === 'true' && find('任务进度'), 'restore job filter');
   smsOffline = true;
   await click('接码平台');
-  check(has('无法读取接码设置') && !find('任务详情'), 'secondary settings only');
+  check(has('无法读取接码设置') && !find('任务进度'), 'secondary settings only');
   await click('使用记录');
   check(has('单个任务') && !has('模拟任务平台'), 'no invented usage history');
   await click('平台设置');
   smsOffline = false;
   await click('重新读取');
   check(has('示例平台') && find('保存限额').disabled && !smsWrites.length, 'no write on open');
-  const edit = async value => {
+  const edit = async (value) => {
     const input = document.querySelector('.inspection-sms input');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await wait();
   };
+  await compareLayout(true);
   await edit('0.30');
   await click('保存限额');
   sms.limits.cents = 40;
@@ -208,113 +480,250 @@ async function exercise() {
   await click('确认执行');
   check(has('助手已确认停止') && smsWrites.length === 2 && smsWrites[1].kind === 'stopSms', 'stop once');
   await click('返回登录任务');
-  check(!has('接码平台配置') && !find('保存限额') && find('接码平台').ariaExpanded === 'false', 'collapse settings');
+  check(
+    !has('接码平台配置') && !find('保存限额') && find('接码平台').ariaExpanded === 'false',
+    'collapse settings',
+  );
   await click('接码平台');
   check(has('单号 ¥0.35') && find('返回登录任务').ariaExpanded === 'true', 'reopen settings');
   await click('返回登录任务');
-  await click('任务详情');
+  check(document.activeElement === find('接码平台'), 'restore platform focus');
   await click('接码记录');
-  check(has('等待短信超时') && has('模拟任务平台') && has('未运行') && has('订单取消失败')
-    && !has('接码平台配置'), 'task detail');
+  check(
+    has('等待短信超时') && has('模拟任务平台') && has('未运行') && has('订单取消失败') && !has('接码平台配置'),
+    'task detail',
+  );
+  smsRead = true;
+  await click('接码平台');
+  await click('使用记录');
+  await click('查看接码记录');
+  check(
+    has('助手已读取') && has('正在取消 2 笔订单') && !has('送达情况未知'),
+    'delivery evidence and pending cancellation',
+  );
+  smsRead = false;
+  badJob = true;
+  await click('下一页');
+  check(has('任务编号不匹配') && !has('CANARY') && !has('助手已读取'), 'mismatched detail fails closed');
+  badJob = false;
+  detailError = true;
+  await click('重新连接');
+  check(has('接口不兼容') && find('上一页'), 'detail error leaves list available');
+  detailError = false;
+  await click('重新连接');
+  await click('上一页');
   readOnly = true;
-  await click('‹ 返回登录任务');
+  await click('刷新');
   check(!find('接码平台') && has('本机后台只读'), 'read-only list');
-  await click('任务详情');
-  check(!find('接码平台') && smsReads === 4 && smsWrites.length === 2, 'read-only detail');
+  await click('任务进度');
+  await click('接码记录');
+  check(
+    !find('查看接码平台') && !find('新建任务') && smsReads === 5 && smsWrites.length === 2,
+    'read-only detail',
+  );
   readOnly = false;
-  await click('收起面板');
   poolOffline = true;
-  await click('自动巡检');
+  await click('智力巡检');
   check(has('无法连接'), 'pool unavailable');
-  await click('添加账号 / 登录任务');
   await click('登录任务');
-  check(find('任务详情'), 'job service independent');
-  await click('收起面板');
+  check(find('任务进度'), 'job service independent');
+  await click('账号总览');
   poolOffline = false;
   jobsOffline = true;
-  await click('添加账号 / 登录任务');
   await click('登录任务');
   check(has('无法连接'), 'jobs unavailable');
-  await click('自动巡检');
-  check(has('上次检查'), 'pool independent');
-  await click('收起面板');
+  await click('智力巡检');
+  check(has('上次巡检'), 'pool independent');
+  await click('账号总览');
   jobsOffline = false;
   offline = true;
-  await click('自动巡检');
+  await click('智力巡检');
   await click('备用工作台');
+  await click('账号总览');
   await click('账号测智');
   check(opened === 'http://127.0.0.1:4399/#login' && native === 2 && added === 1, 'fallback or native actions');
+  check(document.querySelector('input').value === '保留筛选', 'original controls');
+  await click('智力巡检');
   offline = false;
   await click('重新连接');
-  check(has('上次检查') && !writes && document.querySelector('input').value === '保留筛选', 'reconnect');
+  check(has('上次巡检') && !writes, 'reconnect');
   for (const theme of ['dark', 'light']) {
     document.body.dataset.theme = theme;
     document.getElementById('root').style.width = '350px';
-    await wait();
-    const panel = document.querySelector('section');
-    check(panel.scrollWidth <= panel.clientWidth + 1 && find('自动巡检') && find('添加账号 / 登录任务'), 'overflow');
+    for (const name of ['智力巡检', '掉线恢复', '登录任务', '接码平台']) {
+      await click(name);
+      const panel = document.querySelector('.ci-workspace');
+      check(
+        panel.scrollWidth <= panel.clientWidth + 1 && find('智力巡检') && find('登录任务'),
+        'overflow ' + name,
+      );
+    }
   }
-  await click('收起面板');
-  const record=pool.quality.records[0];
-  pool.quality.inspection={version:'v2',targets:2,initialized:true,provider:'mock.invalid / sample',
-    policy:{mode:'both',vision:true,threshold:6,isolate:false,restore:false,confirmMinutes:2,
-      recoveryMinutes:10,maxRetests:2,degradeThreshold:2,recoverThreshold:2,questionTimeoutSeconds:45}};
-  record.canCheck=true;
-  round.runId='round1';round.basis='demo';
-  round.visual={reason:'scored',score:7,parts:[3,1,1,2],findings:['wheel_missing'],source:'mock.invalid / sample'};
-  pool.auth.records[0].ticket='test';
+  await click('更多');
+  check(find('账号总览') && find('额度趋势'), 'native tabs in compact More menu');
+  await click('账号总览');
+  document.getElementById('root').style.width = '';
+  await wait();
+  const record = pool.quality.records[0];
+  pool.quality.inspection = {
+    version: 'v2',
+    targets: 2,
+    initialized: true,
+    provider: 'mock.invalid / sample',
+    policy: {
+      mode: 'both',
+      vision: true,
+      threshold: 6,
+      isolate: false,
+      restore: false,
+      confirmMinutes: 2,
+      recoveryMinutes: 10,
+      maxRetests: 2,
+      degradeThreshold: 2,
+      recoverThreshold: 2,
+      questionTimeoutSeconds: 45,
+    },
+  };
+  record.canCheck = true;
+  round.runId = 'round1';
+  round.basis = 'demo';
+  round.visual = {
+    reason: 'scored',
+    score: 7,
+    parts: [3, 1, 1, 2],
+    findings: ['wheel_missing'],
+    source: 'mock.invalid / sample',
+  };
+  pool.auth.records[0].ticket = 'test';
 
-  await click('自动巡检');
-  check(has('60 分钟') && has('客观题 + 绘图') && find('立即巡检'), 'plan at a glance');
-  await click('设置');
-  check(has('2 个账号') && has('8 次检测') && has('2 次视觉评分') && find('保存设置').disabled,'estimate');
+  await click('智力巡检');
+  check(has('60 分钟') && has('低分先复测') && find('立即测试全部有额度账号'), 'plan at a glance');
+  await click('保存配置');
+  check(has('2 个账号') && has('8 次检测') && has('2 次视觉评分') && find('保存设置').disabled, 'estimate');
   await click('关闭抽屉');
   record.lastCheckedAt = 3000;
-  await click('收起面板');
-  await click('自动巡检');
+  await click('账号总览');
+  await click('智力巡检');
   await click('账号历史');
   check(has('本次没有对应证据') && !has('本轮 · round1'), 'missing current round');
   record.lastCheckedAt = 2000;
   await click('关闭抽屉');
-  await click('收起面板');
-  await click('自动巡检');
-  await click('立即巡检');
-  check(!writes && has('7/10') && has('缺少车轮') && has('mock.invalid'),'visual results');
+  await click('账号总览');
+  await click('智力巡检');
+  await click('账号历史');
+  check(!writes && has('7/10') && has('缺少车轮') && has('mock.invalid'), 'visual results');
   await click('复测');
-  check(!writes,'canceled check');
+  check(!writes, 'canceled check');
   await click('取消');
   await click('复测');
   await click('确认执行');
-  check(writes===1,'single check');
+  check(writes === 1, 'single check');
   await click('关闭抽屉');
   await click('掉线恢复');
-  await click('账号历史');
   await click('仅重试导入');
   await click('确认执行');
-  check(writes===2,'retry only import');
-  await click('关闭抽屉');
-  await click('收起面板');
+  check(writes === 2, 'retry only import');
+  await click('账号总览');
   malformed = true;
-  await click('自动巡检');
+  await click('智力巡检');
   for (let i = 0; i < 20 && !has('增强面板暂时不可用'); i++) await wait();
   check(has('增强面板暂时不可用'), 'optional panel failed in isolation');
+  await click('账号总览');
   await click('账号测智');
-  await click('添加账号 / 登录任务');
   await click('添加账号');
   check(native === 3 && added === 2 && writes === 2, 'native controls after panel error');
   malformed = false;
-  await click('收起面板');
-  await click('自动巡检');
-  check(has('上次检查'), 'panel recovers after closing');
+  await click('账号总览');
+  await click('智力巡检');
+  check(has('上次巡检'), 'panel recovers after closing');
   const show = HTMLElement.prototype.showPopover;
   try {
     HTMLElement.prototype.showPopover = undefined;
-    await click('收起面板');
+    await click('账号总览');
     await click('添加账号');
     check(added === 3 && !document.getElementById('codex-add-options'), 'legacy add without popover');
   } finally {
     HTMLElement.prototype.showPopover = show;
   }
+  accounts[0].quota = { hourly_percentage: 72, weekly_percentage: 60 };
+  accounts[1].quota = { hourly_percentage: 99, weekly_percentage: 57 };
+  accounts[2].quota = { hourly_percentage: 99, weekly_percentage: 0 };
+  record.lastRunId = round.runId;
+  round.mode = 'both';
+  round.visual.hasImage = true;
+  round.visual.rubric = 'same';
+  record.history.unshift({ ...round, runId: 'round0', at: 1000, visual: { ...round.visual, score: 9 } });
+  const nextId = await accountKey('second'),
+    emptyId = await accountKey('other');
+  pool.quality.records.push(
+    { ...record, id: nextId, history: [], lastRunId: undefined },
+    { ...record, id: emptyId, history: [] },
+  );
+  await click('智力巡检');
+  await click('账号历史');
+  check(
+    document.querySelectorAll('dialog .inspection-drawings img').length === 2 &&
+      cardImages.every((x) => x.account === record.id && ['round1', 'round0'].includes(x.runId)),
+    'two images belong to selected member',
+  );
+  await click('关闭抽屉');
+  await click('测试视觉裁判连通性');
+  check(
+    has('未发送模型请求') && !!find('核对单账号与预计用量') && writes === 2,
+    'vision check requires manual confirmation',
+  );
+  await click('核对单账号与预计用量');
+  check(!!find('复测') && writes === 2, 'review existing member for vision verification');
+  await click('关闭抽屉');
+  await click('清空记录');
+  await click('仅清空本页');
+  check(has('恢复显示') && !has('缺少车轮'), 'cleared card is local');
+  await click('恢复显示');
+  check(has('缺少车轮'), 'previous evidence restored');
+  await click('立即测试全部有额度账号');
+  check(
+    has('2 个账号') && has('8 次检测') && has('mock.invalid') && writes === 2,
+    'batch confirms total model use',
+  );
+  await click('取消');
+  check(writes === 2, 'canceled batch');
+  holdCheck = true;
+  await click('立即测试全部有额度账号');
+  const start = find('确认执行');
+  start.click();
+  start.click();
+  await wait();
+  check(
+    checks.length === 2 && checks[1].account === record.id && checks[1].previous === 'round1',
+    'only first check in flight',
+  );
+  await click('停止全部');
+  await click('停止后续提交');
+  finishCheck();
+  await wait();
+  check(checks.length === 2 && has('其余已停止'), 'stop never replays an active check');
+  await click('立即测试全部有额度账号');
+  await click('确认执行');
+  pool.quality.records[1].queued = true;
+  finishCheck();
+  await wait();
+  check(checks.length === 3 && has('其余已停止'), 'skip newly queued member after a preceding check');
+  pool.quality.records[1].queued = false;
+  await click('刷新');
+  await click('立即测试全部有额度账号');
+  await click('确认执行');
+  await click('账号总览');
+  finishCheck();
+  await wait();
+  check(checks.length === 4 && !checks.some((q) => q.account === emptyId), 'leaving never submits more checks');
+  holdCheck = false;
+  await click('智力巡检');
+  await click('立即测试全部有额度账号');
+  await click('确认执行');
+  check(checks.length === 6 && checks[5].account === nextId && has('已提交 2 / 2'), 'serial eligible batch');
   document.body.dataset.test = 'passed';
 }
-exercise().catch(e => { document.body.dataset.test = 'failed'; document.body.dataset.step = e.message; });
+exercise().catch((e) => {
+  document.body.dataset.test = 'failed';
+  document.body.dataset.step = e.message;
+});

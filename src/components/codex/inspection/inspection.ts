@@ -1,59 +1,166 @@
-export type View = 'quality' | 'auth' | 'jobs';
+import type { CodexTab } from '../../CodexOverviewTabsHeader';
+
+export const inspectionTabs = ['quality', 'auth', 'jobs'] as const;
+export type View = (typeof inspectionTabs)[number];
+
+export function isInspectionTab(tab: string): tab is View {
+  return inspectionTabs.some((id) => id === tab);
+}
+
+// The five built-in slots and the user's More menu are persisted by Cockpit.
+export function withInspectionTabs(order: CodexTab[], placement: Partial<Record<CodexTab, 'top' | 'more'>>) {
+  const tabs = order.filter((tab) => !isInspectionTab(tab));
+  const quota = tabs.indexOf('quota-history');
+  const more = tabs.findIndex((tab) => placement[tab] === 'more');
+  const at = quota >= 0 && placement['quota-history'] !== 'more' ? quota + 1 : more < 0 ? tabs.length : more;
+  return [...tabs.slice(0, at), ...inspectionTabs, ...tabs.slice(at)];
+}
 export type Policy = {
-  mode: 'objective' | 'drawing' | 'both'; vision: boolean; isolate: boolean; restore: boolean;
-  threshold: number; maxRetests: number; confirmMinutes: number; degradeThreshold: number;
-  recoverThreshold: number; recoveryMinutes: number; questionTimeoutSeconds: number;
+  mode: 'objective' | 'drawing' | 'both';
+  vision: boolean;
+  isolate: boolean;
+  restore: boolean;
+  threshold: number;
+  maxRetests: number;
+  confirmMinutes: number;
+  degradeThreshold: number;
+  recoverThreshold: number;
+  recoveryMinutes: number;
+  questionTimeoutSeconds: number;
 };
 export type Extension = {
-  version: string; initialized: boolean; provider: string | null; policy: Policy;
-  needsReview: boolean; scopeChanged: boolean; targets: number;
+  version: string;
+  initialized: boolean;
+  provider: string | null;
+  policy: Policy;
+  needsReview: boolean;
+  scopeChanged: boolean;
+  targets: number;
 };
 export type Visual = {
-  reason: string; score?: number; parts?: number[]; findings?: string[]; at: number | null;
-  source: string | null; hasImage: boolean; rubric: string;
+  reason: string;
+  score?: number;
+  parts?: number[];
+  findings?: string[];
+  at: number | null;
+  source: string | null;
+  hasImage: boolean;
+  rubric: string;
 };
 export type Round = {
-  runId?: string; parent?: string; trigger?: 'manual' | 'scheduled' | 'retest' | 'unknown'; basis?: string; bank?: string;
-  visual?: Visual; mode?: string; action?: 'isolate' | 'restore' | 'isolate_pending' | 'restore_pending' | 'unknown'; startedAt?: number; plannedAt?: number;
-  result: string; reason: string; at: number; plannedCount: number | null;
-  completedCount: number | null; passedCount: number | null; model: string; effort: string;
+  runId?: string;
+  parent?: string;
+  trigger?: 'manual' | 'scheduled' | 'retest' | 'unknown';
+  basis?: string;
+  bank?: string;
+  visual?: Visual;
+  mode?: string;
+  action?: 'isolate' | 'restore' | 'isolate_pending' | 'restore_pending' | 'unknown';
+  startedAt?: number;
+  plannedAt?: number;
+  result: string;
+  reason: string;
+  at: number;
+  plannedCount: number | null;
+  completedCount: number | null;
+  passedCount: number | null;
+  model: string;
+  effort: string;
 };
 export type Settings = {
-  model: string; effort: string; intervalMinutes: number; concurrency: number;
-  bankMode: string; scheduleType: string; actionEnabled: boolean; customCount: number;
-  recoveryMaxMinutes?: number; errorPolicy: string; degradeThreshold: number; hasHistory: boolean;
+  model: string;
+  effort: string;
+  intervalMinutes: number;
+  concurrency: number;
+  bankMode: string;
+  scheduleType: string;
+  actionEnabled: boolean;
+  customCount: number;
+  recoveryMaxMinutes?: number;
+  errorPolicy: string;
+  degradeThreshold: number;
+  hasHistory: boolean;
 };
 type Monitor = {
-  enabled: boolean; running: boolean; lastCheckAt: number | null; nextCheckAt: number | null;
+  enabled: boolean;
+  running: boolean;
+  lastCheckAt: number | null;
+  nextCheckAt: number | null;
   error: boolean;
 };
 type Personal = { readOnly?: boolean; updateState?: string };
 export type Pool = Personal & {
   connected: boolean;
   quality: Monitor & {
-    settings: Settings; inspection?: Extension;
+    settings: Settings;
+    inspection?: Extension;
     records: {
-      inspectionStatus?: 'review' | 'retest' | 'observing' | 'recovered' | 'suggested' | 'isolated' | 'ungraded' | 'unknown'; canReconcile?: boolean; lastRunId?: string; canCheck?: boolean; passStreak?: number;
-      id: string; phase: string; reason: string; failStreak: number; lastCheckedAt: number | null;
-      nextDueAt: number | null; checking: boolean; queued: boolean; scheduled: boolean; history: Round[];
+      inspectionStatus?:
+        | 'review'
+        | 'retest'
+        | 'observing'
+        | 'recovered'
+        | 'suggested'
+        | 'isolated'
+        | 'ungraded'
+        | 'unknown';
+      canReconcile?: boolean;
+      lastRunId?: string;
+      canCheck?: boolean;
+      passStreak?: number;
+      id: string;
+      phase: string;
+      reason: string;
+      failStreak: number;
+      lastCheckedAt: number | null;
+      nextDueAt: number | null;
+      checking: boolean;
+      queued: boolean;
+      scheduled: boolean;
+      history: Round[];
     }[];
   };
   auth: Monitor & {
     maxAttempts?: number;
-    records: { attempts?: number; nextRetryAt?: number; recoveredAt?: number; ticket?: string;
-      jobStatus?: 'completed' | 'failed' | 'canceled' | 'unknown'; canAuthorize?: boolean; id: string; stage: string; reason: string; jobId: string | null; observedAt: number | null }[];
+    records: {
+      attempts?: number;
+      nextRetryAt?: number;
+      recoveredAt?: number;
+      ticket?: string;
+      jobStatus?: 'completed' | 'failed' | 'canceled' | 'unknown';
+      canAuthorize?: boolean;
+      id: string;
+      stage: string;
+      reason: string;
+      jobId: string | null;
+      observedAt: number | null;
+    }[];
   };
 };
 export type Job = Personal & {
-  id: string; label: string; status: string; started: number | null; updated: number | null;
-  accepted?: boolean; smsAt?: number; attempt?: number; sms?: string; delivery?: string; issue?: string;
-  automation?: boolean | null; provider?: string | null;
-  pendingCancellations?: number | null; failedCancellations?: number | null;
+  id: string;
+  label: string;
+  status: string;
+  started: number | null;
+  updated: number | null;
+  accepted?: boolean;
+  smsAt?: number;
+  attempt?: number;
+  sms?: string;
+  delivery?: string;
+  issue?: string;
+  automation?: boolean | null;
+  provider?: string | null;
+  pendingCancellations?: number | null;
+  failedCancellations?: number | null;
 };
 export type SmsLimits = { cents: number; attempts: number | null };
 export type SmsSettings = { providers: string[]; limits: SmsLimits };
 export type Jobs = Personal & { page: number; pages: number; jobs: Job[] };
-export type Query = { kind: 'pool' } | { kind: 'jobs'; page: number } | { kind: 'detail'; id: string }
+export type Query =
+  | { kind: 'pool' }
+  | { kind: 'jobs'; page: number }
+  | { kind: 'detail'; id: string }
   | { kind: 'smsSettings' }
   | { kind: 'restrictSms'; original: SmsLimits; limits: SmsLimits; confirmed: true }
   | { kind: 'stopSms'; confirmed: true }
@@ -62,31 +169,65 @@ export type Query = { kind: 'pool' } | { kind: 'jobs'; page: number } | { kind: 
   | { kind: 'reconcile'; account: string; previous: string; version: string; confirmed: boolean }
   | { kind: 'retryImport'; account: string; ticket: string; version: string; confirmed: boolean }
   | { kind: 'image'; account: string; runId: string }
-  | { kind: 'configure'; policy: Policy; version: string; enabled: boolean; confirmed: boolean;
-      edit: Pick<Settings, 'model' | 'effort' | 'intervalMinutes' | 'concurrency' | 'bankMode'> }
-  | { kind: 'save'; original: { settings: Settings; enabled: boolean };
+  | {
+      kind: 'configure';
+      policy: Policy;
+      version: string;
+      enabled: boolean;
+      confirmed: boolean;
       edit: Pick<Settings, 'model' | 'effort' | 'intervalMinutes' | 'concurrency' | 'bankMode'>;
-      enabled: boolean; confirmed: boolean };
+    }
+  | {
+      kind: 'save';
+      original: { settings: Settings; enabled: boolean };
+      edit: Pick<Settings, 'model' | 'effort' | 'intervalMinutes' | 'concurrency' | 'bankMode'>;
+      enabled: boolean;
+      confirmed: boolean;
+    };
 
 const problems: Record<string, string> = {
-  no_objective: '本轮仅绘图', account_unavailable: '账号不可用', unsupported_account: '账号不支持',
-  unsupported_storage: '存储暂不支持', unsupported_pool_proxy: '代理配置不支持',
-  quota: '额度不足', timeout: '请求超时', network_error: '网络连接异常',
-  auth_required: '授权待确认', request_failed: '请求异常', matcher_error: '评分不可用',
-  rate_limit: '请求限流', model_capacity: '模型繁忙', stale_result: '配置已变化',
-  access_denied: '请求被拒绝', model_mismatch: '模型不匹配', format_error: '格式异常',
-  upstream_error: '上游服务异常', cancelled: '检测已停止', incomplete: '响应不完整',
-  manual_pause: '已手动暂停', manual_removed: '已手动移出', policy_changed: '策略已变化',
+  no_objective: '本轮仅绘图',
+  account_unavailable: '账号不可用',
+  unsupported_account: '账号不支持',
+  unsupported_storage: '存储暂不支持',
+  unsupported_pool_proxy: '代理配置不支持',
+  quota: '额度不足',
+  timeout: '请求超时',
+  network_error: '网络连接异常',
+  auth_required: '授权待确认',
+  request_failed: '请求异常',
+  matcher_error: '评分不可用',
+  rate_limit: '请求限流',
+  model_capacity: '模型繁忙',
+  stale_result: '配置已变化',
+  access_denied: '请求被拒绝',
+  model_mismatch: '模型不匹配',
+  format_error: '格式异常',
+  upstream_error: '上游服务异常',
+  cancelled: '检测已停止',
+  incomplete: '响应不完整',
+  manual_pause: '已手动暂停',
+  manual_removed: '已手动移出',
+  policy_changed: '策略已变化',
 };
 
 function complete(round: Round) {
-  return round.plannedCount !== null && round.plannedCount > 0 &&
-    round.completedCount === round.plannedCount && round.passedCount !== null &&
-    round.passedCount >= 0 && round.passedCount <= round.plannedCount;
+  return (
+    round.plannedCount !== null &&
+    round.plannedCount > 0 &&
+    round.completedCount === round.plannedCount &&
+    round.passedCount !== null &&
+    round.passedCount >= 0 &&
+    round.passedCount <= round.plannedCount
+  );
 }
 function incorrect(round: Round) {
-  return complete(round) && round.result === 'failed' && round.reason === 'wrong_answer' &&
-    round.passedCount !== round.plannedCount;
+  return (
+    complete(round) &&
+    round.result === 'failed' &&
+    round.reason === 'wrong_answer' &&
+    round.passedCount !== round.plannedCount
+  );
 }
 export function conclusion(round: Round) {
   if (round.reason === 'no_objective') return '本轮仅绘图';
@@ -99,29 +240,114 @@ export function conclusion(round: Round) {
 }
 
 const phases: Record<string, string> = {
-  isolated: '已隔离', confirming: '恢复观察', restore_pending: '等待恢复确认',
-  remove_pending: '等待隔离确认', review: '待人工核对', manual_pause: '已手动暂停',
-  manual_removed: '已手动移出', deleted: '已移除',
+  isolated: '已隔离',
+  confirming: '恢复观察',
+  restore_pending: '等待恢复确认',
+  remove_pending: '等待隔离确认',
+  review: '待人工核对',
+  manual_pause: '已手动暂停',
+  manual_removed: '已手动移出',
+  deleted: '已移除',
 };
 export function phaseLabel(phase: string, streak: number, last?: Round) {
   if (phase !== 'active') return phases[phase] ?? '状态待确认';
   if (last && incorrect(last)) return streak > 1 ? '待复测' : '初次异常';
   return '监测中';
 }
-type Member = Pool['quality']['records'][number];
+export type Member = Pool['quality']['records'][number];
 export function currentRound(row: Member): Round | undefined {
   const last = row.history[row.history.length - 1];
-  if (!last || row.checking || row.queued || (row.lastCheckedAt && row.lastCheckedAt > last.at)
-      || (row.lastRunId && last.runId !== row.lastRunId)) return undefined;
+  if (
+    !last ||
+    row.checking ||
+    row.queued ||
+    (row.lastCheckedAt && row.lastCheckedAt > last.at) ||
+    (row.lastRunId && last.runId !== row.lastRunId)
+  )
+    return undefined;
   return last;
+}
+
+export function checkTargets(records: Member[], quota: ReadonlyMap<string, boolean | undefined>) {
+  const count = new Map<string, number>();
+  for (const row of records) count.set(row.id, (count.get(row.id) ?? 0) + 1);
+  return records.filter(
+    (row) =>
+      row.phase === 'active' &&
+      row.canCheck &&
+      !row.checking &&
+      !row.queued &&
+      !row.canReconcile &&
+      count.get(row.id) === 1 &&
+      quota.get(row.id) === true,
+  );
+}
+
+export function cardHistory(row: Member): [Round | undefined, Round | undefined] {
+  const last = currentRound(row);
+  if (!last) return [undefined, row.checking || row.queued ? row.history[row.history.length - 1] : undefined];
+  const before = row.history
+    .slice(0, -1)
+    .reverse()
+    .find(
+      (r) =>
+        (last.runId ? r.runId && r.runId !== last.runId : r.at < last.at) &&
+        (last.basis
+          ? last.basis === r.basis
+          : !last.runId && r.model === last.model && r.effort === last.effort) &&
+        r.mode === last.mode &&
+        (!last.visual || (last.visual.rubric !== 'unknown' && r.visual?.rubric === last.visual.rubric)),
+    );
+  return [last, before];
+}
+
+export type Verdict = 'low' | 'normal' | 'testing' | 'missing' | 'failed';
+export function roundVerdict(round: Round | undefined, threshold: number): Verdict {
+  if (!round) return 'missing';
+  const visual = round.visual;
+  const drawing = round.mode === 'drawing' && round.reason === 'no_objective';
+  const incorrectAnswer = incorrect(round);
+  const passed =
+    complete(round) && round.result === 'passed' && round.reason === 'correct' && !!round.passedCount;
+  if (!drawing && !incorrectAnswer && !passed) return 'failed';
+  if (round.mode === 'both' || drawing || visual) {
+    const value = visual?.score;
+    if (
+      visual?.reason !== 'scored' ||
+      value == null ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > 10 ||
+      !Number.isInteger(threshold) ||
+      threshold < 1 ||
+      threshold > 10
+    )
+      return 'failed';
+    if (value < threshold) return 'low';
+  }
+  return incorrectAnswer ? 'low' : 'normal';
+}
+
+export function verdict(row: Member, threshold: number): Verdict {
+  if (row.checking || row.queued) return 'testing';
+  return roundVerdict(currentRound(row), threshold);
 }
 
 export function qualityState(row: Member) {
   if (row.checking || row.queued) return latestResult(row);
-  const names = { suggested: '建议隔离', review: '待人工核对', recovered: '已恢复', retest: '待复测',
-    ungraded: '证据不足', observing: '恢复观察', isolated: '已隔离', unknown: '状态未知' };
+  const names = {
+    suggested: '建议隔离',
+    review: '待人工核对',
+    recovered: '已恢复',
+    retest: '待复测',
+    ungraded: '证据不足',
+    observing: '恢复观察',
+    isolated: '已隔离',
+    unknown: '状态未知',
+  };
   const last = currentRound(row);
-  if (row.inspectionStatus && row.inspectionStatus !== 'unknown') return names[row.inspectionStatus] ?? '状态未知';
+  if (row.inspectionStatus && row.inspectionStatus !== 'unknown')
+    return names[row.inspectionStatus] ?? '状态未知';
   if (row.phase === 'active' && !(last && incorrect(last))) return latestResult(row);
   return phaseLabel(row.phase, row.failStreak, last);
 }
@@ -157,5 +383,8 @@ export function watch<T>(read: () => Promise<T>, accept: (data: T) => void, fail
     }
   }
   void refresh();
-  return () => { closed = true; clearTimeout(timer); };
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+  };
 }

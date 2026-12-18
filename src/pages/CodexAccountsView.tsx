@@ -16,6 +16,8 @@ import {
   Minimize2,
 } from "lucide-react";
 import { buildCodexAccountPresentation } from "../presentation/platformAccountPresentation";
+import { InspectionWorkspace } from "../components/codex/inspection/InspectionPanel";
+import { isInspectionTab } from "../components/codex/inspection/inspection";
 import { CodexOverviewTabsHeader } from "../components/CodexOverviewTabsHeader";
 import { CodexInstancesContent } from "./CodexInstancesPage";
 import { CodexLaunchPreviewModal } from "../components/codex/CodexLaunchPreviewModal";
@@ -148,7 +150,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
     if (activeTab === 'proxy') {
       openProxyManagement({ section: 'accounts', platform: 'codex' });
       setActiveTab('overview');
-    } else if (!pageRegistry.some(page => page.id === activeTab)) setActiveTab('overview');
+    } else if (!isInspectionTab(activeTab) && !pageRegistry.some(page => page.id === activeTab)) setActiveTab('overview');
   }, [activeTab, pageRegistry, setActiveTab]);
   useEffect(() => {
     const openPage = (event: Event) => {
@@ -232,6 +234,19 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
         tabs={topLayout.order}
         tabPlacement={topLayout.placement}
       />
+
+      {props.active && isInspectionTab(activeTab) && (
+        <InspectionWorkspace view={activeTab} change={setActiveTab} accounts={accounts}
+          apiIds={localAccessCollection?.accountIds} running={props.localAccessState?.running}
+          groups={props.codexGroups} privacy={props.privacyModeEnabled} selected={props.selected}
+          authorize={id => {
+            const account = accounts.find(item => item.id === id);
+            if (account) {
+              setActiveTab("overview");
+              openCodexAddModal("tempLogin", account);
+            }
+          }} />
+      )}
 
       {activeTab === "overview" && <CodexDeviceRestrictions accounts={accounts} maskAccountText={maskAccountText} />}
 

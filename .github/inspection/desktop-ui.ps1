@@ -92,7 +92,7 @@ function Test-OfficialControls {
     Assert-Text 'fresh test history' @('暂无测试记录|No test history')
     Select-Button 'new test tab' '^(新建测试|New test)$'
     Select-Button 'close account tests' '^(关闭|Close)$'
-    Select-Button 'plus menu' '/ (登录任务|Login tasks)$'
+    if (!$tabbed) { Select-Button 'plus menu' '/ (登录任务|Login tasks)$' }
     Select-Button 'add account' '^(添加账号|Add Account)$'
     Assert-Text 'native account dialog' @('添加 Codex 账号|Add Codex Account')
     foreach ($method in '^(官方登录|Official login)$','^OAuth ','^Token / JSON$','^(导入|Import)$') {
@@ -113,18 +113,28 @@ try {
     }
     $window = [AutomationElement]::FromHandle($handle)
     Wait-Control 'WebView document' { Find-Controls Document | Select-Object -First 1 } | Out-Null
-    $entry = '^(自动巡检|Automatic checks)$'
+    $qualityTab = '^(智力巡检|Model quality)$'
+    $entry = '^(智力巡检|Model quality|自动巡检|Automatic checks)$'
+    $home = '^(账号总览|Overview)$'
     Wait-Control 'navigation' {
         (Find-NamedControl Button $entry) -or (Find-NamedControl Button '^Codex$')
     } | Out-Null
     if (!(Find-NamedControl Button $entry)) { Select-Button 'Codex sidebar' '^Codex$' }
     Start-Sleep -Seconds 2
+    $tabbed = [bool](Find-NamedControl Button $qualityTab)
+    if ($tabbed) {
+        $entry = $qualityTab
+        foreach ($tab in $home,'^(掉线恢复|Recovery)$','^(登录任务|Login tasks)$') {
+            Wait-Control 'Codex workspace tabs' { Find-NamedControl Button $tab } | Out-Null
+        }
+    }
     if ($Reopen -eq 2) {
         Select-Button 'offline checks' $entry
         Assert-Text 'helper unavailable' @('本机服务暂时无法连接')
-        Select-Button 'offline task menu' '/ (登录任务|Login tasks)$'
+        if (!$tabbed) { Select-Button 'offline task menu' '/ (登录任务|Login tasks)$' }
         Select-Button 'offline tasks' '^(登录任务|Login tasks)$'
         Assert-Text 'workbench unavailable' @('本机服务暂时无法连接')
+        if ($tabbed) { Select-Button 'return from offline tasks' $home }
         Test-OfficialControls
         exit 0
     }
@@ -132,15 +142,20 @@ try {
     Select-Button 'inspection entry' $entry
     $historyButton = '^(账号历史|Account history)$'
     $dismissDrawer = '^(关闭抽屉|Close drawer)$'
-    $embedded = [bool](Find-NamedControl Button '返回账号总览|Back to accounts')
+    if ($tabbed) { $historyButton = '^(账号历史|Account history) · ' }
+    $embedded = $tabbed -or [bool](Find-NamedControl Button '返回账号总览|Back to accounts')
     if ($Reopen -eq 3) {
-        Assert-Text 'read-only bridge' @('上次检查','本机后台只读','已是最新版本')
+        Assert-Text 'read-only bridge' @('上次检查|上次巡检','本机后台只读','已是最新版本')
         if (Find-NamedControl Button '^(复测|Retest)$') { throw 'Unexpected write control' }
     } else {
-        Assert-Text 'native pool snapshot' @('上次检查', '个人完整版|未签名测试版')
+        Assert-Text 'native pool snapshot' @('上次检查|上次巡检', '个人完整版|未签名测试版')
     }
     if (!$Reopen) {
-        Select-Button 'inspection settings' '^(设置|Settings)$'
+        if ($tabbed) {
+            Select-Button 'collapse editor' '^收起配置$'
+            Select-Button 'expand editor' '^展开配置$'
+            Select-Button 'inline configuration' '^保存配置$'
+        } else { Select-Button 'inspection settings' '^(设置|Settings)$' }
         $mode = Wait-Control 'checks selector' { Find-NamedControl ComboBox '^(检测内容|Checks)' }
         $mode.GetCurrentPattern([ExpandCollapsePattern]::Pattern).Expand()
         $both = Wait-Control 'combined mode' { Find-NamedControl ListItem '客观题 \+ 绘图|Questions and drawing' }
@@ -151,6 +166,7 @@ try {
         if ($save.Current.IsEnabled) { throw 'Expected disabled save until consent' }
         Set-Check 'consent' '我确认|I confirm'
         Select-Button 'save' '^(保存设置|Save settings)$'
+        if ($tabbed) { Wait-Control 'settings saved' { !(Find-NamedControl Button $dismissDrawer) } | Out-Null }
         if ($embedded) { Select-Button 'select member' $historyButton }
         Select-Button 'first check' '^(立即检测|Check now)$'
         Assert-Text 'confirm recipient' @('mock\.invalid')
@@ -158,22 +174,32 @@ try {
         Assert-Text 'pending retest' @('视觉 3/10', '待复测', '连续异常 1')
         Show-Evidence 1
         if ($embedded) { Select-Button 'close evidence' $dismissDrawer }
-        Select-Button 'close' '^收起面板$'
+        if ($tabbed) { Select-Button 'leave quality' $home }
+        else { Select-Button 'close' '^收起面板$' }
         Select-Button 'reload quality' $entry
         if ($embedded) { Select-Button 'reopen member' $historyButton }
         Select-Button 'retest' '^(复测|Retest)$'
         Select-Button 'confirm retest' '^(确认执行|Confirm)$'
     }
+    if ($tabbed -and $Reopen) { Select-Button 'persisted account history' $historyButton }
     Assert-Text 'retest result' @('视觉 8/10')
-    if ((Read-VisibleText) -match '连续异常 1|待复测') { throw 'Stale anomaly' }
+    # The previous low score remains visible in the comparison card.
+    if ((Read-VisibleText) -match '连续异常 1' -or (!$tabbed -and (Read-VisibleText) -match '待复测')) { throw 'Stale anomaly' }
     Show-Evidence 2
     if (!$embedded) { Select-Button 'history' '^(记录|History)$' }
     Assert-Text 'linked rounds' @('←', '通过 2', '通过 3')
     if ($embedded) { Select-Button 'close records' $dismissDrawer }
     Select-Button 'authorization tab' '^(掉线巡检|掉线恢复|Recovery|Authorization)$'
-    Assert-Text 'authorization view' @('暂无匹配的巡检记录')
-    Select-Button 'close' '^收起面板$'
-    Select-Button 'plus entry' '/ (登录任务|Login tasks)$'
+    if ($tabbed) {
+        Assert-Text 'recovery workspace' @('暂无掉线记录', '监测账号')
+        Select-Button 'review recovery schedule' '^恢复设置$'
+        Assert-Text 'manual pauses retained' @('保留暂停状态')
+        Select-Button 'close recovery settings' $dismissDrawer
+    } else {
+        Assert-Text 'authorization view' @('暂无匹配的巡检记录')
+        Select-Button 'close' '^收起面板$'
+        Select-Button 'plus entry' '/ (登录任务|Login tasks)$'
+    }
     Select-Button 'login tasks' '^(登录任务|Login tasks)$'
     Assert-Text 'masked list' @('d\*\*\*')
     if ((Read-VisibleText) -match '接码管理') { throw 'Detail exposed in list' }
@@ -185,10 +211,13 @@ try {
         Select-Button 'close SMS settings' '^(接码设置|返回登录任务|Back to login tasks)$'
         Wait-Control 'SMS settings collapsed' { !(Find-NamedControl Button '^保存限额$') } | Out-Null
     }
-    Select-Button 'details' '^任务详情$'
+    if (!$tabbed) { Select-Button 'details' '^任务详情$' }
     if ($embedded) { Select-Button 'SMS record' '^(接码记录|SMS record)$' }
-    Assert-Text 'SMS report' @('发送请求已受理', '等待短信超时', '送达情况未知')
-    Select-Button 'close tasks' '^收起面板$'
+    Assert-Text 'SMS report' @('发送请求已受理|短信请求已受理', '等待短信超时', '送达情况未知')
+    if ($tabbed) {
+        Select-Button 'return from tasks' $home
+        Wait-Control 'official test entry' { Find-NamedControl Button '^(账号测智|Account tests)$' } | Out-Null
+    } else { Select-Button 'close tasks' '^收起面板$' }
     Write-Output 'Installed UI passed via Windows accessibility controls'
 } catch {
     Write-Output "Installed UI stopped at $step ($($_.Exception.GetBaseException().GetType().Name), line $($_.InvocationInfo.ScriptLineNumber))"
