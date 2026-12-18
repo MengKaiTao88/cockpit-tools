@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -9,11 +9,11 @@ test(
   'Windows startup round trip touches only the two known mock links',
   { skip: process.platform !== 'win32' },
   async (t) => {
-    const mock = await mkdtemp(join(tmpdir(), 'mock-cockpit-'));
+    const mock = await mkdtemp(join(await realpath(tmpdir()), 'mock-cockpit-'));
     t.after(() => rm(mock, { recursive: true, force: true }));
     const links = join(mock, 'links');
     const root = join(mock, 'toSub2');
-    const dir = join(root, 'cockpit-addon', 'inspection', 'managed', 'test');
+    const dir = join(root, 'cockpit-addon', 'Inspection', 'managed', 'test');
     await mkdir(dir, { recursive: true });
     await mkdir(join(root, 'inspection-transitions'));
     await mkdir(links);
@@ -56,6 +56,12 @@ test(
     action('Backup');
     action('Unified');
     assert.deepEqual((await readdir(links)).sort(), ['Cockpit-Inspection.lnk', 'other.lnk']);
+    const shortcut = join(links, 'Cockpit-Inspection.lnk');
+    const known = await readFile(shortcut);
+    await writeFile(shortcut, await readFile(join(links, 'other.lnk')));
+    assert.throws(() => action('Original'));
+    assert.deepEqual((await readdir(links)).sort(), ['Cockpit-Inspection.lnk', 'other.lnk']);
+    await writeFile(shortcut, known);
     action('Original');
     assert.deepEqual(await readdir(links), original);
     assert.deepEqual(await Promise.all(original.map((name) => readFile(join(links, name)))), bytes);

@@ -40,9 +40,19 @@ foreach($old in $original){
     $path=Join-Path $startup $old.Name
     if((Test-Path -LiteralPath $path) -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($path)) -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($old.FullName))){throw 'Shortcut changed'}
 }
+$shellPath=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
 if(Test-Path -LiteralPath $unified){
     $oldLink=$wsh.CreateShortcut($unified)
-    if(-not $oldLink.Arguments.Contains((Join-Path $root 'cockpit-addon\inspection\managed\'))){throw 'Unrecognized shortcut'}
+    if($oldLink.TargetPath -ine $shellPath -or
+       $oldLink.Arguments -notmatch '^-NoProfile -NonInteractive -WindowStyle Hidden -File "([^"]+\\startup\.ps1)" -Action Start$'){
+        throw 'Unrecognized shortcut'
+    }
+    # PowerShell can expand a short TEMP path when loading the script.
+    $scriptDir=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($Matches[1]))
+    $managedDir=[IO.Path]::GetFullPath((Join-Path $root 'cockpit-addon\inspection\managed'))
+    if(-not [string]::Equals([IO.Path]::GetDirectoryName($scriptDir),$managedDir,[StringComparison]::OrdinalIgnoreCase)){
+        throw 'Unrecognized shortcut'
+    }
 }
 if($Action -eq 'Original'){
     foreach($old in $original){Copy-Item -LiteralPath $old.FullName -Destination $startup -Force}
@@ -50,7 +60,7 @@ if($Action -eq 'Original'){
     return
 }
 $link=$wsh.CreateShortcut($unified)
-$link.TargetPath=Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$link.TargetPath=$shellPath
 $link.Arguments='-NoProfile -NonInteractive -WindowStyle Hidden -File "'+(Join-Path $PSScriptRoot 'startup.ps1')+'" -Action Start'
 $link.WorkingDirectory=$base
 $link.WindowStyle=7
