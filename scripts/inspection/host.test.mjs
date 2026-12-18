@@ -1,15 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { runUnified } from './host.mjs';
 import { createHash } from 'node:crypto';
 
 const hash = (text) => createHash('sha256').update(text).digest('hex');
-test('one process owns both loopback interfaces, repeated start does not launch more work', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'paired-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+test('the PM2 fork wrapper starts only its configured entry, even when imported from a module', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'mock-fork-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const wrapper = join(dir, 'ProcessContainerFork.js');
+  const entry = new URL('./host.mjs', import.meta.url);
+  const copy = join(dir, 'host.mjs');
+  const source = await readFile(entry, 'utf8');
+  const fixture = source.replace(
+    'root, digests: config.digests',
+    'root, ports: [0, 0], digests: config.digests',
+  );
+  assert.notEqual(fixture, source);
+  await writeFile(copy, fixture);
+  await writeFile(join(dir, 'entry.mjs'), 'export const integrate = x => x, loadBank = async () => ({});');
+  const digests = await mockSources(join(dir, 'toSub2'));
+  await writeFile(join(dir, 'local-host.json'), JSON.stringify({ digests }));
+  await writeFile(
+    wrapper,
+    `
+    process.send = ({ ready, ports }) => {
+      if (ready && ports.length === 2 && ports[0] !== ports[1]) console.log('both ready');
+      process.emit('message', 'shutdown');
+    };
+    import(${JSON.stringify(pathToFileURL(copy).href)});
+  `,
+  );
+  const run = (target) =>
+    spawnSync(process.execPath, [wrapper], {
+      windowsHide: true,
+      timeout: 5000,
+      encoding: 'utf8',
+      cwd: dir,
+      env: { ...process.env, LOCALAPPDATA: dir, pm_exec_path: target },
+    });
+  const imported = run(join(dir, 'windows.mjs'));
+  assert.equal(imported.status, 0);
+  assert.equal(imported.stdout, '');
+  const actual = run(copy);
+  assert.equal(actual.status, 0);
+  assert.match(actual.stdout, /both ready/);
+});
+async function mockSources(root) {
   await mkdir(join(root, 'app', 'src'), { recursive: true });
   await mkdir(join(root, 'cockpit-addon'));
   const workbench = `#!/usr/bin/env node
@@ -28,13 +69,21 @@ import http from 'node:http';
  }`;
   await writeFile(join(root, 'app', 'src', 'console-server.mjs'), workbench);
   await writeFile(join(root, 'cockpit-addon', 'server.mjs'), assistant);
+  return [hash(workbench), hash(assistant)];
+}
+test('one process owns both loopback interfaces, repeated start does not launch more work', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'paired-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
   const options = {
     root,
-    digests: [hash(workbench), hash(assistant)],
+    digests: await mockSources(root),
     ports: [0, 0],
     integrator: (source) => source,
   };
-  await assert.rejects(runUnified({ ...options, digests: [hash('bad'), hash(assistant)] }), /incompatible/);
+  await assert.rejects(
+    runUnified({ ...options, digests: [hash('bad'), options.digests[1]] }),
+    /incompatible/,
+  );
   const host = await runUnified(options);
   try {
     const urls = host.ports.map((port) => 'http://127.0.0.1:' + port);

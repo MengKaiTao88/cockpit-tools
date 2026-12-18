@@ -4,7 +4,7 @@ import * as modules from 'node:module';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { integrate, loadBank } from './entry.mjs';
 
@@ -119,7 +119,17 @@ export async function runUnified({ root, digests, ports = [4399, 4401], integrat
   }
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+// PM2 imports the entry from its fork wrapper, so argv[1] names the wrapper.
+// Do not start a second host when windows.mjs imports this module for preflight.
+const main = process.argv[1];
+const entry = main && basename(main) === 'ProcessContainerFork.js' ? process.env.pm_exec_path : main;
+if (entry && pathToFileURL(resolve(entry)).href === import.meta.url) {
+  // The adapted modules import accept() from this module. Finish evaluating it
+  // before awaiting those imports, otherwise the loader waits on itself.
+  void startManaged();
+}
+
+async function startManaged() {
   try {
     if (process.argv.length !== 2 || !(await loadBank())) genericFailure();
     const config = JSON.parse(await readFile(new URL('./local-host.json', import.meta.url), 'utf8'));
