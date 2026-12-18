@@ -108,11 +108,34 @@ export function phaseLabel(phase: string, streak: number, last?: Round) {
   if (last && incorrect(last)) return streak > 1 ? '待复测' : '初次异常';
   return '监测中';
 }
-export function latestResult(row: Pool['quality']['records'][number]) {
+type Member = Pool['quality']['records'][number];
+export function currentRound(row: Member): Round | undefined {
   const last = row.history[row.history.length - 1];
+  if (!last || row.checking || row.queued || (row.lastCheckedAt && row.lastCheckedAt > last.at)
+      || (row.lastRunId && last.runId !== row.lastRunId)) return undefined;
+  return last;
+}
+
+export function qualityState(row: Member) {
+  if (row.checking || row.queued) return latestResult(row);
+  const names = { suggested: '建议隔离', review: '待人工核对', recovered: '已恢复', retest: '待复测',
+    ungraded: '证据不足', observing: '恢复观察', isolated: '已隔离', unknown: '状态未知' };
+  const last = currentRound(row);
+  if (row.inspectionStatus && row.inspectionStatus !== 'unknown') return names[row.inspectionStatus] ?? '状态未知';
+  if (row.phase === 'active' && !(last && incorrect(last))) return latestResult(row);
+  return phaseLabel(row.phase, row.failStreak, last);
+}
+export function qualitySummary(row: Member) {
+  const state = qualityState(row);
+  const result = latestResult(row);
+  return state === result ? state : state + ' · ' + result;
+}
+
+export function latestResult(row: Member) {
+  const last = currentRound(row);
   if (row.checking) return '检测中';
   if (row.queued) return '排队中';
-  if (!last || (row.lastCheckedAt && row.lastCheckedAt > last.at)) {
+  if (!last) {
     return problems[row.reason] ?? '暂无有效结果';
   }
   return conclusion(last);

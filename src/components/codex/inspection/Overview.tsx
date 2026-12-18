@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { filterAndSortCodexOverviewAccounts } from '../../../utils/codexAccountOverview';
 import { accountKey, request } from './service';
-import { authState, qualityState } from './Patrol';
-import { latestResult, type Pool } from './inspection';
+import { authState } from './Patrol';
+import { qualityState, type Pool } from './inspection';
 import { labelText } from './labels';
 
 type Badge = {
@@ -9,6 +10,11 @@ type Badge = {
 };
 const Context = createContext<{ items: Map<string, Badge>; open: (badge: Badge) => void } | null>(null);
 export const SummaryProvider = Context.Provider;
+
+export function inspectedAccounts(options: Parameters<typeof filterAndSortCodexOverviewAccounts>[0], matches: ReadonlySet<string> | null) {
+  if (!matches) return filterAndSortCodexOverviewAccounts(options);
+  return filterAndSortCodexOverviewAccounts({ ...options, accounts: options.accounts.filter(a => matches.has(a.id)) });
+}
 
 async function summaries(ids: string[]) {
   const pool = await request<Pool>({ kind: 'pool' });
@@ -29,7 +35,7 @@ async function summaries(ids: string[]) {
       const state = q && qualityState(q);
       items.set(id, { key, checking, attention, mode: useAuth ? 'auth' : 'quality',
         at: useAuth ? a?.recoveredAt ?? a?.observedAt ?? null : q?.lastCheckedAt ?? null,
-        text: useAuth && a ? authState(a) : q && state === '监测中' ? latestResult(q) : state || '未知' });
+        text: useAuth && a ? authState(a) : state || '未知' });
     }
   }));
   return items;
@@ -40,9 +46,10 @@ export function useInspectionOverview(accounts: readonly { id: string }[], activ
   const [items, setItems] = useState(new Map<string, Badge>());
   const [filter, select] = useState<'all' | 'attention' | 'checking'>('all');
   const [revision, bump] = useState(0);
-  const ids = JSON.stringify(accounts.map(a => a.id));
+  const ids = useMemo(() => JSON.stringify(accounts.map(a => a.id)), [accounts]);
   useEffect(() => {
-    if (!active || ids === '[]') return;
+    if (!active) return;
+    if (ids === '[]') { setItems(new Map()); select('all'); return; }
     let disposed = false;
     void summaries(JSON.parse(ids)).then(values => {
       if (!disposed) setItems(values);
@@ -68,7 +75,8 @@ export function SummaryFilters({ overview }: { overview: Overview }) {
 export function InspectionBadge({ id }: { id: string }) {
   const context = useContext(Context);
   const item = context?.items.get(id);
-  if (!item || !context) return null;
+  if (!context) return null;
+  if (!item) return <span className="inspection-unknown">{labelText('unknown', '巡检未知')}</span>;
   const stamp = item.at ? new Date(item.at) : null;
   return <button type="button" className="inspection-badge" data-alert={item.attention}
     title={item.text + ' · ' + (stamp?.toLocaleString() ?? '时间未知')} aria-label={labelText('showHistory', '查看账号历史')}

@@ -1,3 +1,4 @@
+import { labelText } from './labels';
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Square } from 'lucide-react';
 import type { SmsLimits, SmsSettings } from './inspection';
@@ -23,8 +24,8 @@ export function SmsPanel() {
   }, [revision]);
   return <section className="inspection-sms" aria-label="接码平台配置">
     <div className="inspection-line inspection-tabs">
-      <button type="button" aria-pressed={!usage} onClick={() => showUsage(false)}>平台设置</button>
-      <button type="button" aria-pressed={usage} onClick={() => showUsage(true)}>使用记录</button>
+      <button type="button" aria-pressed={!usage} onClick={() => showUsage(false)}>{labelText('providerSettings', '平台设置')}</button>
+      <button type="button" aria-pressed={usage} onClick={() => showUsage(true)}>{labelText('usage', '使用记录')}</button>
     </div>
     {usage && <p>助手暂不提供汇总记录。请返回单个任务，打开「接码记录」核对平台与订单状态。</p>}
     <div hidden={usage}>

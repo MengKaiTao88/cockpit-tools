@@ -105,9 +105,17 @@ function PanelContent({ view, change, accounts, selected, authorize, direct }: P
   const taskOrigin = useRef<{ top: number; id: string } | null>(null);
   const platformOrigin = useRef<number | null>(null);
   const [choosing, choose] = useState(false);
+  const [historyTab, switchHistory] = useState<'auth' | 'quality'>(view === 'auth' ? 'auth' : 'quality');
   const [history, openHistory] = useState<string | undefined>(direct);
+  const focusRow = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!history && focusRow.current) {
+      focusRow.current.focus({ preventScroll: true });
+      focusRow.current = null;
+    }
+  }, [history]);
   const [search, updateSearch] = useState('');
-  const [jobFilter, selectJobFilter] = useState<JobFilter>('全部');
+  const [jobFilter, selectJobFilter] = useState<JobFilter>('all');
   const [jobSearch, searchJobs] = useState('');
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<{ id: string; from: View }>();
@@ -173,8 +181,17 @@ function PanelContent({ view, change, accounts, selected, authorize, direct }: P
   const schedule = pool?.quality.settings;
   const candidates = pool && pool.connected && extension?.initialized && !extension.needsReview && !readOnly
     ? pool.quality.records.filter(r => match(r) && r.canCheck && !r.checking && !r.queued) : [];
-  const accountHistory = history && pool && <AccountHistory key={history} id={history} mode={mode} pool={pool} label={label}
-    close={() => direct ? change(null) : openHistory(undefined)} detail={openTask} refresh={() => refresh(n => n + 1)}
+  const showHistory = (id: string) => {
+    switchHistory(mode);
+    openHistory(id);
+  };
+  const accountHistory = history && pool && <AccountHistory key={history} id={history} mode={historyTab} select={switchHistory} pool={pool} label={label}
+    close={() => {
+      if (direct) return change(null);
+      openHistory(undefined);
+      const trigger = [...(panel.current?.querySelectorAll<HTMLElement>('[data-member]') ?? [])].find(b => b.dataset.member === history);
+      focusRow.current = trigger ?? null;
+    }} detail={openTask} refresh={() => refresh(n => n + 1)}
     authorize={id => {
       const account = index.get(id);
       if (account) { if (direct) change(null); else openHistory(undefined); authorize(account.id); }
@@ -183,9 +200,9 @@ function PanelContent({ view, change, accounts, selected, authorize, direct }: P
     {snapshot?.error ? <p role="alert">{snapshot.error}<button type="button" onClick={() => refresh(n => n+1)}>重新连接</button></p> : '正在读取…'}
   </Drawer>;
   const body = <section ref={panel} className="inspection-panel" id="codex-inspection" aria-label={inPool ? '自动巡检' : '登录任务'}>
-    <button className="inspection-back" type="button" onClick={() => navigate(null)}>‹ 返回账号总览</button>
+    <button className="inspection-back" type="button" onClick={() => navigate(null)}>‹ {labelText('returnHome', '返回账号总览')}</button>
     <header className="inspection-line">
-      {sms ? <strong>接码平台</strong> : task ? <button type="button" onClick={() => setDetail(undefined)}>‹ 返回{history ? labelText('recovery', '掉线恢复') : '登录任务'}</button>
+      {sms ? <strong>{labelText('smsPlatform', '接码平台')}</strong> : task ? <button type="button" onClick={() => setDetail(undefined)}>‹ 返回{history ? labelText('recovery', '掉线恢复') : '登录任务'}</button>
         : view === 'jobs' ? <strong>登录任务</strong> : <>
           <button type="button" aria-pressed={view === 'quality'} onClick={() => navigate('quality')}>{labelText('quality', '智力巡检')}</button>
           <button type="button" aria-pressed={view === 'auth'} onClick={() => navigate('auth')}>{labelText('recovery', '掉线恢复')}</button>
@@ -198,11 +215,11 @@ function PanelContent({ view, change, accounts, selected, authorize, direct }: P
         }
         showSms(!sms);
       }}>
-        <Settings2 size={14} />{sms ? '返回' + (task ? '任务详情' : '登录任务') : '接码平台'}
+        <Settings2 size={14} />{sms ? (task ? labelText('returnTask', '返回任务详情') : labelText('returnJobs', '返回登录任务')) : labelText('smsPlatform', '接码平台')}
       </button>}
       {inPool && view === 'quality' && candidates.length > 0 &&
         <button type="button" className="inspection-primary" onClick={() => {
-          if (candidates.length === 1) openHistory(candidates[0].id);
+          if (candidates.length === 1) showHistory(candidates[0].id);
           else choose(true);
         }}>{labelText('runSingle', '立即巡检')}</button>}
       {inPool && view === 'quality' && pool && !readOnly &&
@@ -244,7 +261,7 @@ function PanelContent({ view, change, accounts, selected, authorize, direct }: P
         : pool.quality.inspection.needsReview ? <p role="alert">策略或评分服务已变化，新增检测与处置暂停。请核对设置。</p>
         : !pool.quality.inspection.initialized ? <p>请在设置中确认范围并启用增强规则。当前沿用原助手策略。</p>
         : pool.quality.inspection.scopeChanged ? <p>新成员尚未加入检测，请在设置中重新确认范围。</p> : null)}
-      {view === 'quality' && settings && !readOnly && <Drawer title="巡检设置" close={() => showSettings(false)}>
+      {view === 'quality' && settings && !readOnly && <Drawer title={labelText('inspectionSettings', '巡检设置')} close={() => showSettings(false)}>
         <SettingsForm quality={pool.quality}
         done={() => { showSettings(false); refresh(n => n + 1); }} />
       </Drawer>}
@@ -253,10 +270,10 @@ function PanelContent({ view, change, accounts, selected, authorize, direct }: P
         <p>请在账号历史中核对范围与预计用量后确认。当前仅支持单账号执行。</p>
         {!candidates.length && <p>没有可检测的账号</p>}
         {candidates.map(r => <button key={r.id} type="button" onClick={() => {
-          choose(false); openHistory(r.id);
+          choose(false); showHistory(r.id);
         }}>{label(r.id)}</button>)}
       </Drawer>}
-      <PatrolList pool={pool} mode={mode} match={match} label={label} open={openHistory} search={search} update={updateSearch} />
+      <PatrolList pool={pool} mode={mode} match={match} label={label} open={showHistory} search={search} update={updateSearch} />
       {accountHistory}
     </>}
     <footer>官方基线 {build.baseline} · 增强版 {build.version} {build.commit.slice(0, 8)} · {readOnly

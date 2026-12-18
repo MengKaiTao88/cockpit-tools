@@ -1,4 +1,4 @@
-import { useInspectionOverview, InspectionBadge } from '../../src/components/codex/inspection/Overview';
+import { inspectedAccounts, useInspectionOverview, InspectionBadge } from '../../src/components/codex/inspection/Overview';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AddMenu, InspectionActions } from '../../src/components/codex/inspection/Entries';
@@ -6,7 +6,9 @@ import { InspectionPanel } from '../../src/components/codex/inspection/Inspectio
 import { CODEX_PELICAN_DEFAULT_PROMPT } from '../../src/types/codexPelican';
 import { accountKey } from '../../src/components/codex/inspection/service';
 
-const accounts = [{ id: 'sample', email: 'sample@example.invalid' }];
+const accounts = [{ id: 'sample', email: 'sample@example.invalid', name: '模拟成员一' },
+  { id: 'second', email: 'other@example.invalid', name: '模拟成员二' },
+  { id: 'other', email: 'other2@example.invalid', name: '其他分组' }];
 const selected = new Set(['sample']);
 const job = { id: 'mock', label: 's***', status: 'phone_otp', started: 614000, updated: 789000 };
 const round = { result: 'failed', reason: 'wrong_answer', at: 2000, model: 'test', effort: 'high',
@@ -16,7 +18,7 @@ const pool = { connected: true, quality: { ...monitor,
   settings: { model: 'test', bankMode: 'builtin', effort: 'high', intervalMinutes: 60, concurrency: 2, scheduleType: 'interval' },
   records: [{ id: 'sample', phase: 'active', failStreak: 1, history: [round], lastCheckedAt: 2000 }] },
   auth: { ...monitor, records: [{ id: 'sample', stage: 'import_error', reason: 'upstream_unauthorized', jobId: 'mock' }] } };
-let offline = false, malformed = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
+let poolOffline = false, jobsOffline = false, offline = false, malformed = false, reads = 0, writes = 0, opened = '', native = 0, added = 0;
 let smsReads = 0, smsOffline = false, readOnly = false;
 const smsWrites = [];
 const sms = { providers: ['示例平台'], limits: { cents: 45, attempts: null } };
@@ -29,7 +31,7 @@ window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
   if (cmd === 'codex_pelican_artifact') return { html: '<svg onload="alert(1)"><script>CANARY_SECRET</script><image href="https://example.invalid"/><circle r="4" fill="url(https://example.invalid)"/></svg>' };
   if (cmd !== 'codex_inspection') throw Error('unexpected command');
   if (['save','configure','check','retryImport'].includes(args.query.kind)) writes++;
-  if (offline) throw 'offline';
+  if (offline || (args.query.kind === 'pool' ? poolOffline : jobsOffline)) throw 'offline';
   reads++;
   if (malformed) return { ...pool, quality: { ...pool.quality, records: null } };
   if (args.query.kind === 'jobs') return { jobs: [job], page: 1, pages: 1, readOnly };
@@ -52,12 +54,14 @@ window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
 function Fixture() {
   const [view, change] = useState(null);
   const overview = useInspectionOverview(accounts, true);
+  const visible = inspectedAccounts({ accounts, groups: [], searchQuery: '模拟', tagFilter: [], filterTypes: [],
+    groupFilter: [], resolveDisplayName: a => a.name, compareAccounts: () => 0 }, overview.matching);
   const open = view === 'quality' || view === 'auth';
   return <>
     <input value="保留筛选" readOnly />
     <AddMenu title="添加账号" add={() => added++} jobs={() => change('jobs')} />
     <InspectionActions title="账号测智" measure={() => native++} open={open} toggle={() => change(open ? null : 'quality')} />
-    <InspectionPanel overview={overview} authorize={() => {}} accounts={accounts} selected={selected} view={view} change={change}><div>原始列表<InspectionBadge id="sample" /><InspectionBadge id="second" /></div></InspectionPanel>
+    <InspectionPanel overview={overview} authorize={() => {}} accounts={accounts} selected={selected} view={view} change={change}><div>原始列表{visible.map(a => <div key={a.id}>{a.name}<InspectionBadge id={a.id} /></div>)}</div></InspectionPanel>
   </>;
 }
 const wait = () => new Promise(resolve => setTimeout(resolve, 32));
@@ -75,6 +79,13 @@ async function exercise() {
   check(find('账号测智').nextElementSibling === find('自动巡检'), 'button order');
   for (let i=0; i<20 && !find('查看账号历史'); i++) await wait();
   check(has('初次异常') && reads === 1, 'single overview read across accounts');
+  check(has('巡检未知') && has('模拟成员二'), 'unmatched overview member');
+  await click('需处理');
+  check(has('模拟成员一') && !has('模拟成员二'), 'overview intersection');
+  await click('检测中');
+  check(!has('模拟成员一') && !has('模拟成员二'), 'no checks in progress');
+  await click('全部');
+  check(has('模拟成员一') && has('模拟成员二') && !has('其他分组'), 'show all members');
   await click('查看账号历史');
   check(has('原始列表') && has('2/3') && document.querySelector('dialog[open]'), 'direct history keeps overview');
   await click('关闭抽屉');
@@ -94,12 +105,17 @@ async function exercise() {
   check(drawer.getBoundingClientRect().right >= innerWidth - 1 && drawer.clientWidth <= 540, 'right drawer');
   await click('掉线记录');
   check(has('导入未确认'), 'same account authorization');
+  await click('查看任务');
+  await click('‹ 返回掉线恢复');
+  check(find('掉线记录').ariaPressed === 'true', 'remember drawer tab');
   await click('智力记录');
+  check(!document.querySelector('img'), 'native history loads only on demand');
+  document.querySelector('dialog summary').click();
   for (let i=0; i<20 && !document.querySelector('img'); i++) await wait();
   const img = document.querySelector('img');
   check(img && !/script|onload|example.invalid|CANARY|url\(/.test(decodeURIComponent(img.src)) && has('缺图'), 'static image');
   await click('关闭抽屉');
-  check(document.activeElement === trigger, 'restore focus');
+  check(document.activeElement?.ariaLabel === '账号历史', 'restore focus');
   await click('设置');
   document.querySelector('.inspection-settings input[type=checkbox]').click();
   await wait();
@@ -178,6 +194,22 @@ async function exercise() {
   check(!find('接码平台') && smsReads === 3 && smsWrites.length === 2, 'read-only detail');
   readOnly = false;
   await click('收起面板');
+  poolOffline = true;
+  await click('自动巡检');
+  check(has('无法连接'), 'pool unavailable');
+  await click('添加账号 / 登录任务');
+  await click('登录任务');
+  check(find('任务详情'), 'job service independent');
+  await click('收起面板');
+  poolOffline = false;
+  jobsOffline = true;
+  await click('添加账号 / 登录任务');
+  await click('登录任务');
+  check(has('无法连接'), 'jobs unavailable');
+  await click('自动巡检');
+  check(has('上次检查'), 'pool independent');
+  await click('收起面板');
+  jobsOffline = false;
   offline = true;
   await click('自动巡检');
   await click('备用工作台');
@@ -208,6 +240,15 @@ async function exercise() {
   await click('设置');
   check(has('2 个账号') && has('8 次检测') && has('2 次视觉评分') && find('保存设置').disabled,'estimate');
   await click('关闭抽屉');
+  record.lastCheckedAt = 3000;
+  await click('收起面板');
+  await click('自动巡检');
+  await click('账号历史');
+  check(has('本次没有对应证据') && !has('本轮 · round1'), 'missing current round');
+  record.lastCheckedAt = 2000;
+  await click('关闭抽屉');
+  await click('收起面板');
+  await click('自动巡检');
   await click('立即巡检');
   check(!writes && has('7/10') && has('缺少车轮') && has('mock.invalid'),'visual results');
   await click('复测');

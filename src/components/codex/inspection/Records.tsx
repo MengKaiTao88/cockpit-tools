@@ -1,6 +1,7 @@
 import { labelText } from './labels';
+import { useState } from 'react';
 import { ChevronRight, Search } from 'lucide-react';
-import { conclusion, latestResult, phaseLabel, type Pool, type Job, type Jobs } from './inspection';
+import { conclusion, currentRound, qualitySummary, type Pool, type Job, type Jobs } from './inspection';
 import { Evidence, score } from './Evidence';
 import { ConfirmAction } from './ConfirmAction';
 import { estimate } from './PolicyFields';
@@ -37,8 +38,8 @@ export function JobDetails({ job, sms, show, hidden }: {
     <strong>{job.label} · {jobs[job.status] ?? '待确认'}</strong>
     <p>发起时间 {time(job.started)}　最后活动 {time(job.updated)}</p>
     <div className="inspection-line inspection-tabs">
-      <button type="button" aria-pressed={!sms} onClick={() => show(false)}>任务进度</button>
-      <button type="button" aria-pressed={sms} onClick={() => show(true)}>接码记录</button>
+      <button type="button" aria-pressed={!sms} onClick={() => show(false)}>{labelText('progress', '任务进度')}</button>
+      <button type="button" aria-pressed={sms} onClick={() => show(true)}>{labelText('smsRecord', '接码记录')}</button>
     </div>
     {!sms ? <>
     {job.attempt != null && <p>第 {job.attempt} 次尝试</p>}
@@ -54,7 +55,8 @@ export function JobDetails({ job, sms, show, hidden }: {
     </div>
     {job.accepted && <p>发送请求已受理</p>}
     {job.smsAt && <p>状态时间 {time(job.smsAt)}</p>}
-    <p>{job.sms || '短信状态未知'} · {job.delivery || '送达情况未知'}</p>
+    <p>{job.sms || '短信状态未知'}{(job.accepted || job.delivery === '助手已读取' || job.sms === '等待短信超时') &&
+        ' · ' + (job.delivery || '送达情况未知')}</p>
     {!!job.pendingCancellations && <p>正在取消 {job.pendingCancellations} 笔订单</p>}
     {!!job.failedCancellations && <p role="alert">{job.failedCancellations} 笔订单取消失败，请核对平台账单。</p>}
     {job.issue && <p role="alert">{job.issue}</p>}
@@ -62,12 +64,13 @@ export function JobDetails({ job, sms, show, hidden }: {
   </article>;
 }
 
-export const jobFilters = ['全部', '需处理', '进行中', '已结束'] as const;
+const jobFilters = ['all', 'attention', 'inProgress', 'ended'] as const;
+const jobLabel = (f: JobFilter) => labelText(f, { all: '全部', attention: '需处理', inProgress: '进行中', ended: '已结束' }[f]);
 export type JobFilter = typeof jobFilters[number];
 function jobGroup(status: string): JobFilter {
-  if (['completed', 'canceled', 'failed'].includes(status)) return '已结束';
-  if (['queued', 'starting', 'working', 'finalizing', 'refreshing'].includes(status)) return '进行中';
-  return '需处理';
+  if (['completed', 'canceled', 'failed'].includes(status)) return 'ended';
+  if (['queued', 'starting', 'working', 'finalizing', 'refreshing'].includes(status)) return 'inProgress';
+  return 'attention';
 }
 
 export function SearchBox({ value, change, title }: { value: string; change: (v: string) => void; title: string }) {
@@ -80,12 +83,12 @@ export function JobList({ data, page, detail, filter, select, search, update }: 
   data: Jobs; page: (n: number) => void; detail: (id: string) => void;
   filter: JobFilter; select: (f: JobFilter) => void; search: string; update: (s: string) => void;
 }) {
-  const visible = data.jobs.filter(j => (filter === '全部' || jobGroup(j.status) === filter)
+  const visible = data.jobs.filter(j => (filter === 'all' || jobGroup(j.status) === filter)
     && j.label.toLowerCase().includes(search.trim().toLowerCase()));
   return <>
     <div className="inspection-line inspection-tabs">
-      {jobFilters.map(f => <button type="button" key={f} aria-pressed={filter === f} onClick={() => select(f)}>{f}</button>)}
-      <SearchBox value={search} change={update} title="搜索本页账号" />
+      {jobFilters.map(f => <button type="button" key={f} aria-pressed={filter === f} onClick={() => select(f)}>{jobLabel(f)}</button>)}
+      <SearchBox value={search} change={update} title={labelText('searchPage', '搜索本页账号')} />
     </div>
     {data.pages > 1 && <p>分类和搜索仅限本页</p>}
     {!visible.length && <p>{data.jobs.length ? '暂无匹配的任务' : '暂无登录任务'}</p>}
@@ -93,7 +96,7 @@ export function JobList({ data, page, detail, filter, select, search, update }: 
       <strong>{job.label}</strong><span>{jobs[job.status] ?? '待确认'}</span>
       <span className="inspection-muted">最后活动 {time(job.updated)}</span>
       <button type="button" data-task={job.id} aria-label="任务详情" onClick={() => detail(job.id)}>
-        {jobGroup(job.status)} <ChevronRight size={15} />
+        {jobLabel(jobGroup(job.status))} <ChevronRight size={15} />
       </button>
     </article>)}
     {data.pages > 1 && <div className="inspection-line">
@@ -138,17 +141,15 @@ export function QualityDetail({ row, label, quality, refresh, writable }: {
   row: Pool['quality']['records'][number]; label: (id: string) => string;
 }) {
     const history = [...row.history].reverse();
-    const latest = history[0];
+    const latest = currentRound(row);
+    const [showNative, setShowNative] = useState(false);
     const ext = writable ? quality.inspection : undefined;
     const s = quality.settings;
-    const states: Record<string, string> = { suggested: '建议隔离', review: '待人工核对',
-      recovered: '已恢复', retest: '待复测', ungraded: '证据不足' };
     return <article key={row.id}>
       <div className="inspection-row">
         <strong>{label(row.id)}</strong>
-        <span>{phaseLabel(row.phase, row.failStreak, latest)} · {latestResult(row)}
+        <span>{qualitySummary(row)}
           {latest?.visual && ' · 视觉 ' + score(latest.visual)}
-          {row.inspectionStatus && states[row.inspectionStatus] && ' · ' + states[row.inspectionStatus]}
           {row.failStreak > 0 && ' · 连续异常 ' + row.failStreak}
           {!!row.passStreak && ' · 连续通过 ' + row.passStreak}</span>
         <span>上次 {time(row.lastCheckedAt)}{row.scheduled && ' · 计划 ' + time(row.nextDueAt)}</span>
@@ -164,7 +165,7 @@ export function QualityDetail({ row, label, quality, refresh, writable }: {
               query={{ kind: 'check', version: ext.version, account: row.id, previous: row.lastRunId ?? null, confirmed: true }} />}
         </div>
       </div>
-      <Evidence id={row.id} history={history} />
+      {latest ? <Evidence id={row.id} history={history} /> : <p>本次没有对应证据，请查看历史记录。</p>}
       <section>
           <strong>近期客观题记录 · 助手规则判分</strong>
           {!history.length && <p>暂无记录</p>}
@@ -175,8 +176,8 @@ export function QualityDetail({ row, label, quality, refresh, writable }: {
               {' · '}{round.bank} · 基线 {round.basis.slice(0, 8)}
               {round.visual && ' · 视觉 ' + score(round.visual)}
               {round.action === 'isolate' ? ' · 已隔离' : round.action === 'restore' ? ' · 已恢复' : ''}
-              {round.basis !== latest.basis && ' · 条件不同，不累计'}</>}</p>)}
+              {round.basis !== history[0].basis && ' · 条件不同，不累计'}</>}</p>)}
       </section>
-      {latest?.basis ? <details><summary>原生测智历史图</summary><Drawings id={row.id} /></details> : <Drawings id={row.id} />}
+      <details open={showNative} onToggle={e => setShowNative(e.currentTarget.open)}><summary>原生测智历史图</summary>{showNative && <Drawings id={row.id} />}</details>
     </article>;
 }

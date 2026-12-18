@@ -620,7 +620,7 @@ export function CodexAccountsOverviewPanel(
                 open={props.showAddModal || props.batchImportOpen} close={props.closeCodexAddModal} busy={props.importing || props.addStatus === 'loading'} />
               <button
                 className="btn btn-secondary icon-only"
-                onClick={() => { void planOverview.reload(); handleRefreshAll(); }}
+                onClick={() => { void planOverview.reload(); handleRefreshAll(); props.inspectionOverview.refresh(); }}
                 disabled={refreshingAll || planOverview.loading || overviewAccounts.length === 0}
                 title={t("common.shared.refreshAll", "刷新全部")}
               >

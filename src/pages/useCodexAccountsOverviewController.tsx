@@ -1,3 +1,4 @@
+import { inspectedAccounts } from "../components/codex/inspection/Overview";
 import { acpSource } from '../services/acpCodexService';
 import { formatOpenAIUsageMoney, currentOpenAIUsageState, isOpenAIOfficialUsageAccount } from "../utils/openaiOfficialUsage";
 import { codexOverviewMutableAccountIds } from "../utils/chatgptPlanOverview";
@@ -21,7 +22,7 @@ import { useEnterConfirm } from "../hooks/useEnterConfirm";
 import type { CodexAccount } from "../types/codex";
 import { CODEX_LOCAL_ACCESS_STATUS_KEYS, resolveCodexLocalAccessRuntimeStatus } from "../utils/codexLocalAccessStatus";
 import { CODEX_API_SERVICE_BIND_ID } from "../types/instance";
-import { createCodexOverviewAccountComparator, filterAndSortCodexOverviewAccounts, writeCodexCustomSortActive, writeCodexCustomSortOrder } from "../utils/codexAccountOverview";
+import { createCodexOverviewAccountComparator, writeCodexCustomSortActive, writeCodexCustomSortOrder } from "../utils/codexAccountOverview";
 import { buildPaginatedGroups, buildPaginationPageSizeStorageKey, isEveryIdSelected, usePagination } from "../hooks/usePagination";
 import { formatCockpitApiInteger, formatCockpitApiTokenCount, getCodexAccountNoteTitle, isPendingOAuthCodexAccount, resolveApiKeyUsageMode, shouldAutoHideBatchDeleteJob } from "./codexAccountsControllerModel";
 import type { useCodexAccountsBaseController } from "./useCodexAccountsBaseController";
@@ -1057,8 +1058,8 @@ export function useCodexAccountsOverviewController(context: Pick<ReturnType<type
   
     const filteredAccounts = useMemo(
       () =>
-        filterAndSortCodexOverviewAccounts({
-          accounts: inspectionMatches ? overviewAccounts.filter(a => inspectionMatches.has(a.id)) : overviewAccounts,
+        inspectedAccounts({
+          accounts: overviewAccounts,
           groups: codexGroups,
           searchQuery,
           filterTypes,
@@ -1069,7 +1070,7 @@ export function useCodexAccountsOverviewController(context: Pick<ReturnType<type
             resolvePresentation(account).displayName,
           compareAccounts: compareAccountsBySort,
           isAbnormalAccount,
-        }),
+        }, inspectionMatches),
       [
         activeGroupId,
         codexGroups,
