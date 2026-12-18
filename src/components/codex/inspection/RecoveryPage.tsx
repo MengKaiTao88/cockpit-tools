@@ -125,6 +125,11 @@ export function RecoveryPage({ pool, people, initial, refresh, history, authoriz
     s: state(row),
     p: people.get(row.id) ?? unknownPerson(row.id),
   }));
+  const [members, showMembers] = useState(false);
+  const apiMembers = [...people.values()].filter((p) => p.inApi);
+  const memberRows = apiMembers.filter((p) =>
+    [p.label, p.group, p.plan].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+  );
   const visible = rows.filter(
     ({ row, s, p }) =>
       (filter === 'all' || s.group === filter) &&
@@ -173,13 +178,15 @@ export function RecoveryPage({ pool, people, initial, refresh, history, authoriz
           )}
         </Header>
         <p className="ci-desc">
-          {plan}
-          {a.enabled && a.settings ? ' · 每 ' + a.settings.intervalSeconds + ' 秒检查一次' : ''} · 上次检查{' '}
+          {plan} ·{' '}
+          {a.checkedMembers == null ? '上次检查人数未知' : '上次检查 ' + a.checkedMembers + ' 个成员'} ·
+          掉线记录 {rows.length} 条<br />
+          {a.enabled && a.settings ? '每 ' + a.settings.intervalSeconds + ' 秒检查一次 · ' : ''}上次检查{' '}
           {time(a.lastCheckAt)} · 下次检查 {a.enabled ? time(a.nextCheckAt) : '已暂停'}
         </p>
         <Metrics
           stats={[
-            ['监测账号', rows.length, Users, 'blue'],
+            ['监测账号', a.checkedMembers ?? '—', Users, 'blue'],
             ['待本人授权', count('auth'), KeyRound, 'warn'],
             ['重试或待导入', count('retry') + count('import'), RefreshCw, 'blue'],
             ['今日已恢复', recovered, CircleCheck, 'ok'],
@@ -192,21 +199,55 @@ export function RecoveryPage({ pool, people, initial, refresh, history, authoriz
         </div>
       )}
       <div className="ci-filter">
-        <Options
-          label="恢复状态"
-          options={filters}
-          value={filter}
-          change={(v) => {
-            select(v);
-            choose(undefined);
-          }}
-        />
+        {apiMembers.length > 0 && (
+          <Button
+            onClick={() => {
+              showMembers(!members);
+              choose(undefined);
+            }}
+          >
+            {members ? '返回掉线记录' : 'API 成员 (' + apiMembers.length + ')'}
+          </Button>
+        )}
+        {!members && (
+          <Options
+            label="恢复状态"
+            options={filters}
+            value={filter}
+            change={(v) => {
+              select(v);
+              choose(undefined);
+            }}
+          />
+        )}
         <div className="ci-grow" />
         <QueryField title="搜索账号…" value={query} change={search} />
         <Refresh refresh={refresh} />
       </div>
       <div className="ci-split">
-        {!visible.length ? (
+        {members ? (
+          <section className="ci-card ci-list">
+            <p className="ci-desc">
+              当前 API 成员按账号 ID 关联历史。无记录表示未记录掉线，不能据此判断连接状态。
+            </p>
+            <ListHeader step="掉线记录" status="恢复状态" />
+            {memberRows.map((p) => {
+              const item = rows.find((x) => x.row.id === p.key);
+              return (
+                <Row
+                  key={p.key}
+                  active={false}
+                  name={<Identity title={p.label} subtitle={p.group || p.plan || '未分组'} />}
+                  step={item ? reason(item.row) : '无掉线记录'}
+                  status={item ? tag(item.s) : '—'}
+                  at={item ? at(item.row) : '—'}
+                  select={() => history(p.key)}
+                />
+              );
+            })}
+            {!memberRows.length && <div className="ci-empty">没有匹配的成员</div>}
+          </section>
+        ) : !visible.length ? (
           <div className="ci-card ci-empty">{rows.length ? '没有匹配的记录' : '暂无掉线记录'}</div>
         ) : (
           <>
@@ -221,7 +262,13 @@ export function RecoveryPage({ pool, people, initial, refresh, history, authoriz
                   step={
                     <>
                       {reason(item.row)}
-                      <small style={{ display: 'block' }}>上次自动重登 {time(item.row.lastLoginAt)}</small>
+                      <small style={{ display: 'block' }}>
+                        {item.row.lastLoginAt
+                          ? '上次自动重登 ' + time(item.row.lastLoginAt)
+                          : item.row.startedAt
+                            ? '恢复开始 ' + time(item.row.startedAt)
+                            : '无自动重登时间记录'}
+                      </small>
                       {!!item.row.nextRetryAt && (
                         <small style={{ display: 'block' }}>
                           {a.enabled ? '下次重试 ' : '已暂停 · 原计划 '}
@@ -265,7 +312,10 @@ export function RecoveryPage({ pool, people, initial, refresh, history, authoriz
                       <div>{active.s.note}</div>
                       {active.s.hint}
                     </div>
-                    <Pair name="上次自动重登">{time(active.row.lastLoginAt)}</Pair>
+                    <Pair name="上次自动重登">
+                      {active.row.lastLoginAt ? time(active.row.lastLoginAt) : '无自动重登时间记录'}
+                    </Pair>
+                    <Pair name="恢复开始">{time(active.row.startedAt)}</Pair>
                     <Pair name="下次重试">{a.enabled ? time(active.row.nextRetryAt) : '已暂停'}</Pair>
                     <h3 className="ci-sectionTitle">恢复记录</h3>
                     <div className="ci-timeline">

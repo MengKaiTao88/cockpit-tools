@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 
 const header = `import { attach } from "./inspection/monitor.mjs";
-import { backup } from "./inspection/entry.mjs";
+import { backup, loadBank } from "./inspection/entry.mjs";
 import { createJudge } from "./inspection/judge.mjs";
 import { BENCHMARK_VERSION, makeChallenge, gradeChallenge } from "./quality-benchmarks.mjs";
 import { nextScheduledAt, gradeCustom } from "./quality-settings.mjs";
@@ -16,7 +16,7 @@ const setup = `
   await backup(stateRoot);
   const judge = await createJudge(stateRoot,cockpitData,process.env);
   const inspection = attach({
-    stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
+    bank:await loadBank(), stateRoot, monitor:qualityMonitor, auth:authMonitor, bridge,
     jobs:()=>jobs, currentJobs:()=>source.jobs(), ready:()=>sourceReady && !stopping,
     benchmarkVersion:BENCHMARK_VERSION, makeChallenge, gradeChallenge, nextScheduledAt, gradeCustom,
     judge, get provider(){return judge.provider}
@@ -38,6 +38,15 @@ const route = `if (url.pathname === "/api/inspection" && request.method === "POS
         }
         `;
 
+export async function loadBank() {
+  const url = new URL('./bank.generated.mjs', import.meta.url);
+  try {
+    return await import(url.href);
+  } catch {
+    return null;
+  }
+}
+
 export function integrate(source) {
   const init = 'await authMonitor.initialize();';
   const view = 'const poolStatus = () =>';
@@ -47,7 +56,8 @@ export function integrate(source) {
   let last = -1;
   for (const anchor of [init, view, ready, auth, target]) {
     const at = source.indexOf(anchor);
-    if (at <= last || at !== source.lastIndexOf(anchor)) throw Error('Unsupported host. Keep original entry.');
+    if (at <= last || at !== source.lastIndexOf(anchor))
+      throw Error('Unsupported host. Keep original entry.');
     last = at;
   }
   if (source.includes('/api/inspection')) throw Error('Already integrated');

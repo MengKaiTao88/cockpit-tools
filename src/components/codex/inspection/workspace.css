@@ -1375,3 +1375,7 @@
   border-radius: 10px;
   background: currentColor;
 }
+
+.ci-model-picker {display:grid;gap:6px;min-width:0;align-content:start}
+.ci-model-picker :is(label,select,input) {min-width:0;width:100%;max-width:100%}
+.ci-model-picker select {text-overflow:ellipsis}

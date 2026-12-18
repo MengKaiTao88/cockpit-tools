@@ -9,9 +9,9 @@ const ticket = new RegExp('^(' + uuid + ')_(pool|jobs-[1-9][0-9]{0,4}|detail-' +
 const fields = (v, keys) => Object.fromEntries(keys.split(' ').filter(k =>
   ['boolean','number','string'].includes(typeof v?.[k])).map(k => [k, v[k]]));
 const monitor = 'enabled running lastCheckAt nextCheckAt';
-const policy = 'mode vision isolate restore threshold maxRetests confirmMinutes degradeThreshold recoverThreshold recoveryMinutes questionTimeoutSeconds';
+const policy = 'benchmark mode vision isolate restore threshold maxRetests confirmMinutes degradeThreshold recoverThreshold recoveryMinutes questionTimeoutSeconds';
 const record = 'accountId phase lastRunId inspectionStatus passStreak reason failStreak lastCheckedAt nextDueAt checking queued scheduled';
-const round = 'runId parent basis trigger bank mode startedAt plannedAt action at model effort result reason plannedCount passedCount completedCount';
+const round = 'runId parent basis trigger bank benchmark mode startedAt plannedAt action at model effort result reason plannedCount passedCount completedCount';
 
 function summary(q) {
   return { ...fields(q, monitor), lastError: q.lastError ? 'error' : '' };
@@ -34,8 +34,8 @@ export function snapshot(pool) {
         questions: q.settings.questions.map(t=>({enabled:t.enabled === true})) },
       inspection: x?.schema !== 2 ? null : { ...fields(x,'schema version initialized provider needsReview scopeChanged targets'),
         policy: fields(x.policy,policy) } },
-    authMonitor: { ...summary(a), settings: fields(a.settings,'maxAttempts'),
-      records: a.records.map(row => fields(row,'accountId observedAt attempts nextRetryAt recoveredAt jobStatus jobId stage reason')) },
+    authMonitor: { ...summary(a), ...fields(a,'checkedMembers'), settings: fields(a.settings,'maxAttempts'),
+      records: a.records.map(row => fields(row,'accountId observedAt startedAt attempts nextRetryAt recoveredAt jobStatus jobId stage reason')) },
   };
 }
 export function jobView(item, detail) {
@@ -69,7 +69,7 @@ export async function lookup(op, send = fetch) {
   if (op==='pool') return snapshot(await get('pool'));
   if (op.startsWith('jobs-')) {
     const result = await get('jobs?page='+Number(op.slice(5)));
-    return { jobs:result.jobs.map(j=>jobView(j,false)), pagination:fields(result.pagination,'page totalPages') };
+    return { jobs:result.jobs.map(j=>jobView(j,false)), pagination:fields(result.pagination,'page totalPages total') };
   }
   if (op.startsWith('detail-')) return {job:jobView((await get('jobs/'+op.slice(7))).job,true)};
   const key = op.slice(6,70), runId = op.slice(71);

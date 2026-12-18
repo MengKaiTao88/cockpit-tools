@@ -1,3 +1,6 @@
+import { useCodexPelicanStore } from '../../../stores/useCodexPelicanStore';
+import { questionLabel } from './benchmarks';
+import { ModelPicker, useInspectionPresets } from './ModelPicker';
 import { useState, useRef } from 'react';
 import { Brain, ChevronDown, ChevronUp, Eye, Play, Power, RefreshCw, Square, Trash2 } from 'lucide-react';
 import type { Pool } from './inspection';
@@ -30,6 +33,7 @@ export function QualitySettings({
   busy,
   testing,
 }: Props) {
+  const presets = useInspectionPresets();
   const q = pool.quality,
     s = q.settings,
     ext = q.inspection;
@@ -135,14 +139,7 @@ export function QualitySettings({
         <>
           <hr />
           <fieldset className="ci-fields" disabled={!writer || busy}>
-            <label>
-              测试模型
-              <input
-                maxLength={101}
-                value={current.model}
-                onChange={(e) => change({ model: e.target.value })}
-              />
-            </label>
+            <ModelPicker label="测试模型" presets={presets} model={current.model} change={change} />
             <label>
               推理强度
               <select value={current.effort} onChange={(e) => change({ effort: e.target.value })}>
@@ -196,6 +193,18 @@ export function QualitySettings({
             </label>
           </fieldset>
           <div className="ci-flex ci-editorfoot">
+            <Button disabled={!writer || busy || !!stale} onClick={() => open('save')}>
+              测试题目 ·{' '}
+              {ext?.policy.mode === 'drawing'
+                ? '静态绘图'
+                : questionLabel(ext?.policy.benchmark || s.bankMode)}
+            </Button>
+            <Button kind="flat" onClick={() => useCodexPelicanStore.getState().open([])}>
+              原生账号测智
+            </Button>
+            <small>动画、糖果推理和自由提问可在原生账号测智中手动对比。</small>
+          </div>
+          <div className="ci-flex ci-editorfoot">
             {!pool.readOnly && (
               <>
                 <Button kind="primary" disabled={!writer || busy || !!stale} onClick={() => open('save')}>
@@ -236,6 +245,7 @@ export function QualitySettings({
       {writer && (dialog === 'save' || dialog === 'toggle') && (
         <Drawer title={labelText('inspectionSettings', '巡检设置')} close={() => open(undefined)}>
           <SettingsForm
+            presets={presets}
             quality={q}
             draft={draft}
             toggle={dialog === 'toggle'}
@@ -250,7 +260,7 @@ export function QualitySettings({
       {dialog === 'judge' && (
         <Drawer title="视觉裁判连通性" close={() => open(undefined)}>
           {ext ? (
-            <JudgeForm ext={ext} model={current.model} refresh={refresh} />
+            <JudgeForm presets={presets} ext={ext} model={current.model} refresh={refresh} />
           ) : (
             <p>需要更新本机助手扩展。</p>
           )}

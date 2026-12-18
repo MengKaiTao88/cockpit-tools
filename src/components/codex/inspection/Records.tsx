@@ -1,3 +1,4 @@
+import { questionLabel } from './benchmarks';
 import { labelText } from './labels';
 import { useState } from 'react';
 import { conclusion, currentRound, qualitySummary, type Pool } from './inspection';
@@ -259,7 +260,8 @@ export function QualityDetail({
                 {round.parent && ' ← ' + round.parent.slice(0, 8)}
                 {' · '}有效 {round.completedCount}/{round.plannedCount} · 通过 {round.passedCount}
                 {' · '}
-                {round.bank} · 基线 {round.basis.slice(0, 8)}
+                {round.mode === 'drawing' ? '静态绘图' : questionLabel(round.benchmark || round.bank || '')} ·
+                基线 {round.basis.slice(0, 8)}
                 {round.visual && ' · 视觉 ' + score(round.visual)}
                 {round.action === 'isolate' ? ' · 已隔离' : round.action === 'restore' ? ' · 已恢复' : ''}
                 {round.basis !== history[0].basis && ' · 条件不同，不累计'}

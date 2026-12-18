@@ -6,7 +6,7 @@ const accountId = 'synthetic';
 const member = { sourceAccountId: accountId, accountId, mode: 'codex', paused: false };
 const art =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><circle cx="20" cy="35" r="10" fill="red"/></svg>';
-function assistant(saved) {
+function assistant(saved, bank) {
   let now = 1000000;
   const events = [],
     members = [{ ...member }];
@@ -19,7 +19,14 @@ function assistant(saved) {
     pool: { connected: true, members, allowsAutomaticMembership: () => true },
     adapter: {
       async inspect() {
-        return { available: true, eligible: true, generation: 'g', principal: 'p', canRemove: true, policy: 'ok' };
+        return {
+          available: true,
+          eligible: true,
+          generation: 'g',
+          principal: 'p',
+          canRemove: true,
+          policy: 'ok',
+        };
       },
       async probe(id, settings, q) {
         events.push(q.builtin ? 'objective' : 'drawing');
@@ -97,6 +104,7 @@ function assistant(saved) {
     tick() {},
   };
   const api = attach({
+    bank,
     monitor,
     auth,
     provider: {
@@ -223,7 +231,13 @@ test('timeouts and a changed policy do not count; restart preserves the retry an
 test('interruption, duplicate manual requests, manual removal and changed identity cannot replay actions', async () => {
   const h = assistant();
   await h.save({ mode: 'objective', vision: false, isolate: true });
-  const check = { type: 'check', accountId, previous: null, version: h.api.status().version, confirmed: true };
+  const check = {
+    type: 'check',
+    accountId,
+    previous: null,
+    version: h.api.status().version,
+    confirmed: true,
+  };
   await h.api.command(check);
   await assert.rejects(h.api.command(check));
   h.members[0].paused = true;
@@ -255,7 +269,10 @@ test('conflicting evidence or visual-only failure cannot isolate, even after rep
 
 test('counts new members, honors protections and keeps the current baseline across a settings reload', async () => {
   const h = assistant();
-  h.members.push({ ...member, sourceAccountId: 'new' }, { ...member, sourceAccountId: 'paused', paused: true });
+  h.members.push(
+    { ...member, sourceAccountId: 'new' },
+    { ...member, sourceAccountId: 'paused', paused: true },
+  );
   assert.equal(h.api.status().targets, 2);
   await h.save();
   h.monitor.state.settings = Object.fromEntries(Object.entries(h.monitor.state.settings).reverse());
@@ -339,4 +356,36 @@ test('review rechecks actual membership and never replays an interrupted write',
   assert.equal(next.row.phase, 'active');
   assert.deepEqual(next.events, []);
   await assert.rejects(next.api.command(request));
+});
+
+test('official bank enforces availability, exact prompt, graded count and no reference leak', async () => {
+  const opts = { mode: 'objective', vision: false, benchmark: 'simple1' };
+  const old = assistant();
+  await assert.rejects(old.save(opts));
+  const bank = {
+    version: 'demo-bank-v1',
+    ids: ['simple1'],
+    plan: (id) => [{ id, prompt: 'demo prompt' }],
+    grade: (_q, r) =>
+      r.answer === 'demo answer'
+        ? { result: 'passed', reason: 'correct' }
+        : { result: 'failed', reason: 'wrong_answer' },
+  };
+  const h = assistant(undefined, bank);
+  await assert.rejects(h.save({ ...opts, benchmark: 'unknown' }));
+  await assert.rejects(h.save({ ...opts, isolate: true }));
+  await h.save(opts);
+  const seen = [];
+  h.monitor.adapter.probe = async (_id, _settings, q) => {
+    seen.push(q.prompt);
+    return { kind: 'complete', answer: 'demo answer' };
+  };
+  await h.tick();
+  assert.deepEqual(seen, ['demo prompt']);
+  assert.equal(h.row.history[0].passedCount, 1);
+  assert.equal(h.row.history[0].plannedCount, 1);
+  assert.doesNotMatch(JSON.stringify(h.row.history), /demo answer|demo prompt/);
+  assert.equal(h.api.status().policy.benchmark, 'simple1');
+  bank.version = 'demo-bank-v2';
+  assert.equal(h.api.status().needsReview, true);
 });

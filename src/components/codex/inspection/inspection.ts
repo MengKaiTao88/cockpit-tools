@@ -6,6 +6,7 @@ export function isInspectionTab(tab: string): tab is View {
 }
 
 export type Policy = {
+  benchmark?: string;
   mode: 'objective' | 'drawing' | 'both';
   vision: boolean;
   isolate: boolean;
@@ -20,6 +21,7 @@ export type Policy = {
 };
 export type JudgeSource = 'local' | 'preset';
 export type Extension = {
+  benchmarks?: string[];
   judge?: { source: JudgeSource; preset: string | null };
   version: string;
   initialized: boolean;
@@ -45,6 +47,7 @@ export type Round = {
   trigger?: 'manual' | 'scheduled' | 'retest' | 'unknown';
   basis?: string;
   bank?: string;
+  benchmark?: string | null;
   visual?: Visual;
   mode?: string;
   action?: 'isolate' | 'restore' | 'isolate_pending' | 'restore_pending' | 'unknown';
@@ -120,10 +123,12 @@ export type Pool = Personal & {
     }[];
   };
   auth: Monitor & {
+    checkedMembers?: number;
     settings?: RecoverySettings;
     maxAttempts?: number;
     records: {
       attempts?: number;
+      startedAt?: number;
       lastLoginAt?: number;
       nextRetryAt?: number;
       recoveredAt?: number;
@@ -162,7 +167,7 @@ export type SmsPolicy = {
   priceOrder: 'asc' | 'desc';
 };
 export type SmsSettings = { policy?: SmsPolicy; providers: string[]; limits: SmsLimits };
-export type Jobs = Personal & { page: number; pages: number; jobs: Job[] };
+export type Jobs = Personal & { page: number; pages: number; total?: number; jobs: Job[] };
 export type ProviderResult = { saved: boolean; connected?: boolean };
 export type Query =
   | { kind: 'createJob'; email: string; confirmed: true }

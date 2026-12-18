@@ -35,7 +35,7 @@ fn project(query: Query, response: &Value) -> Result<Value> {
             let pagination = &response["pagination"];
             if pagination["page"] != json!(page.max(1)) { return Err(INCOMPATIBLE); }
             json!({"jobs":rows.iter().map(|j|job_view(j,false)).collect::<Result<Vec<_>>>()?,
-                "page":pagination["page"], "pages":pagination["totalPages"].as_u64().ok_or(INCOMPATIBLE)?})
+                "total":pagination["total"].as_u64(),"page":pagination["page"], "pages":pagination["totalPages"].as_u64().ok_or(INCOMPATIBLE)?})
         }
         Query::Detail { id } => {
             let job = job_view(&response["job"], true)?;

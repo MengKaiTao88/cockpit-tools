@@ -1,3 +1,5 @@
+import { mixed, nativeIds, questionLabel } from './benchmarks';
+import { ModelPicker, type Presets } from './ModelPicker';
 import { labelText } from './labels';
 import { useState } from 'react';
 import { request } from './service';
@@ -7,10 +9,12 @@ import type { Pool } from './inspection';
 export type Draft = Pick<Pool['quality']['settings'], 'model' | 'effort' | 'intervalMinutes' | 'concurrency'>;
 export function SettingsForm({
   quality,
+  presets,
   done,
   draft,
   toggle = false,
 }: {
+  presets: Presets;
   quality: Pool['quality'];
   done: () => void;
   draft?: Draft;
@@ -20,7 +24,21 @@ export function SettingsForm({
   const [original] = useState(() => ({ enabled: quality.enabled, settings: quality.settings }));
   const s = original.settings;
   const [ext] = useState(quality.inspection);
-  const [policy, setPolicy] = useState(ext?.policy);
+  const available = nativeIds.filter((id) => ext?.benchmarks?.includes(id));
+  const [policy, setPolicy] = useState(() => {
+    if (
+      ext &&
+      !ext.initialized &&
+      !original.enabled &&
+      !ext.policy.benchmark &&
+      s.bankMode === 'builtin' &&
+      ext.policy.mode !== 'drawing' &&
+      available.includes(mixed)
+    )
+      return { ...ext.policy, benchmark: mixed, isolate: false, restore: false };
+    return ext?.policy;
+  });
+  const unavailable = !!policy?.benchmark && !available.includes(policy.benchmark);
   const stale =
     ext?.version !== quality.inspection?.version ||
     quality.enabled !== original.enabled ||
@@ -45,7 +63,7 @@ export function SettingsForm({
     setConfirmed(false);
   };
   const save = async () => {
-    if (saving || stale || (mustConfirm && !confirmed)) return;
+    if (saving || stale || unavailable || (mustConfirm && !confirmed)) return;
     setSaving(true);
     try {
       if (ext && policy) {
@@ -73,16 +91,7 @@ export function SettingsForm({
       }}
     >
       <fieldset disabled={saving}>
-        <label>
-          检测模型
-          <input
-            required
-            maxLength={101}
-            pattern={'[a-zA-Z0-9][a-zA-Z0-9._\\-]*'}
-            value={edit.model}
-            onChange={(e) => change({ model: e.target.value })}
-          />
-        </label>
+        <ModelPicker label="检测模型" presets={presets} model={edit.model} change={change} />
         <label>
           推理强度
           <select value={edit.effort} onChange={(e) => change({ effort: e.target.value })}>
@@ -91,18 +100,46 @@ export function SettingsForm({
             ))}
           </select>
         </label>
-        <label>
-          题库
-          <select value={edit.bankMode} onChange={(e) => change({ bankMode: e.target.value })}>
-            <option value="builtin">内置客观题</option>
-            <option value="custom" disabled={!s.customCount}>
-              已有自定义题（{s.customCount}）
-            </option>
-            <option value="combined" disabled={!s.customCount}>
-              内置与自定义
-            </option>
-          </select>
-        </label>
+        {policy?.mode !== 'drawing' && (
+          <label>
+            测试题目
+            <select
+              aria-label="测试题目"
+              value={policy?.benchmark ?? edit.bankMode}
+              onChange={(e) => {
+                const id = e.target.value;
+                const benchmark = available.includes(id) ? id : undefined;
+                change({ bankMode: benchmark ? 'builtin' : id });
+                if (policy) setPolicy({ ...policy, benchmark, isolate: false, restore: false });
+              }}
+            >
+              {unavailable && (
+                <option value={policy?.benchmark} disabled>
+                  原题不可用，请重新选择
+                </option>
+              )}
+              {available.length > 0 && (
+                <optgroup label="Cockpit 账号测智">
+                  {available.map((id) => (
+                    <option key={id} value={id}>
+                      {questionLabel(id)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <option value="builtin">{questionLabel('builtin')}</option>
+              <option value="custom" disabled={!s.customCount}>
+                已有自定义题（{s.customCount}）
+              </option>
+              <option value="combined" disabled={!s.customCount}>
+                内置与自定义
+              </option>
+            </select>
+          </label>
+        )}
+        {policy?.mode !== 'drawing' && !available.length && (
+          <small>当前助手未提供 Cockpit 题库，可继续使用助手题目。</small>
+        )}
         {s.scheduleType === 'interval' ? (
           <label>
             周期（分钟）
@@ -181,7 +218,7 @@ export function SettingsForm({
       <div>
         <button
           className="btn btn-primary"
-          disabled={saving || stale || quality.running || (mustConfirm && !confirmed)}
+          disabled={saving || stale || unavailable || quality.running || (mustConfirm && !confirmed)}
         >
           {saving ? '保存中…' : quality.running ? '请等待当前轮次完成' : labelText('save', '保存设置')}
         </button>

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { getCodexQuotaWindows, isCodexApiKeyAccount, type CodexAccount } from '../../../types/codex';
+import {
+  getCodexQuotaWindows,
+  isCodexApiKeyAccount,
+  isCodexWebSessionAccount,
+  type CodexAccount,
+} from '../../../types/codex';
 import { accountKey } from './service';
 import { labelText } from './labels';
 
@@ -22,7 +27,13 @@ export type Person = {
 };
 export type Directory = Map<string, Person>;
 export function unknownPerson(key: string): Person {
-  return { key, label: labelText('account', '账号') + ' · ' + key.slice(0, 6), group: '', plan: '', quota: '' };
+  return {
+    key,
+    label: labelText('account', '账号') + ' · ' + key.slice(0, 6),
+    group: '',
+    plan: '',
+    quota: '',
+  };
 }
 export async function directory({
   accounts,
@@ -36,11 +47,12 @@ export async function directory({
   groups?.forEach((group, i) => {
     // Only local, non-identifying folder labels may be displayed on a card.
     const safe = !privacy && /^[\p{Script=Han}A-Za-z _-]{1,20}$/u.test(group.name);
-    for (const id of group.accountIds) if (!names.has(id)) names.set(id, safe ? group.name : '分组 ' + (i + 1));
+    for (const id of group.accountIds)
+      if (!names.has(id)) names.set(id, safe ? group.name : '分组 ' + (i + 1));
   });
   const rows = await Promise.all(
     accounts
-      .filter((a) => !isCodexApiKeyAccount(a))
+      .filter((a) => !isCodexApiKeyAccount(a) && !isCodexWebSessionAccount(a))
       .map(async (a) => {
         const key = await accountKey(a.id);
         const prefix = !privacy && a.email && /^[a-z0-9]/i.test(a.email) ? a.email[0] : '';

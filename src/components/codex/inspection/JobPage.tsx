@@ -393,11 +393,12 @@ export function JobPage({
           </Header>
           <p className="ci-desc">
             查看授权、短信验证和导入进度。只显示脱敏账号，验证由本人完成。
+            {data.total != null && '共 ' + data.total + ' 条登录任务。'}
             {paged && '统计、分类和搜索仅限本页。'}
           </p>
           <Metrics
             stats={[
-              ['全部任务', rows.length, ListChecks, 'blue'],
+              [paged ? '本页任务' : '全部任务', rows.length, ListChecks, 'blue'],
               ['需处理', count('attention'), CircleAlert, 'warn'],
               ['进行中', count('inProgress'), LoaderCircle, 'blue'],
               ['已完成', count('complete'), CircleCheck, 'ok'],
@@ -470,7 +471,9 @@ export function JobPage({
               ))}
               {!visible.length && <div className="ci-empty">暂无匹配的任务</div>}
               <div className="ci-spread ci-foot">
-                <span>共 {visible.length} 条记录</span>
+                <span>
+                  {paged ? '本页匹配' : '共'} {visible.length} 条记录
+                </span>
                 {paged ? (
                   <div className="ci-flex">
                     <Button icon={ChevronLeft} disabled={data.page <= 1} onClick={() => move(data.page - 1)}>
@@ -515,12 +518,24 @@ export function JobPage({
   );
 }
 
+// Keep the desktop bridge's address subset. Reject ambiguous input instead of guessing.
+function validAddress(value: string) {
+  return value.length <= 254 && /^[a-z0-9._+-]{1,64}@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(value);
+}
+
+function pastedAddress(text: string) {
+  if (text.length > 8192 || text.indexOf('@') !== text.lastIndexOf('@')) return '';
+  const parts = text.split(/----|[\s<>,;:，；：|]+/);
+  return parts.find(validAddress) ?? '';
+}
+
 function NewJob({ done }: { done: (id: string) => void }) {
   const [email, set] = useState(''),
     [busy, wait] = useState(false),
     [error, warn] = useState('');
   const lock = useRef(false);
-  const valid = /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(email.trim());
+  const [pasteHint, hint] = useState('');
+  const valid = validAddress(email.trim());
   async function submit() {
     if (!valid || lock.current) return;
     lock.current = true;
@@ -542,11 +557,25 @@ function NewJob({ done }: { done: (id: string) => void }) {
             type="email"
             autoComplete="off"
             value={email}
-            onChange={(e) => set(e.target.value)}
+            onPaste={(e) => {
+              e.preventDefault();
+              const value = pastedAddress(e.clipboardData.getData('text/plain'));
+              set(value);
+              hint(
+                value
+                  ? '已识别一个邮箱。只使用邮箱，其余内容已忽略。'
+                  : '请只粘贴一个本人邮箱，多个地址不会自动创建任务。',
+              );
+            }}
+            onChange={(e) => {
+              set(e.target.value);
+              hint('');
+            }}
             maxLength={254}
           />
         </label>
       </fieldset>
+      {pasteHint && <p role="status">{pasteHint}</p>}
       <p>
         仅创建一个本人任务。已有任务会直接打开，不修改登录资料。新任务将开始登录，可能按已有设置发送短信或产生费用。
       </p>

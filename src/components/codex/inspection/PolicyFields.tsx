@@ -1,8 +1,9 @@
+import { mixed } from './benchmarks';
 import { labelText } from './labels';
 import type { Extension, Policy, Settings } from './inspection';
 
 export function estimate(policy: Policy, bank: string, custom: number, count: number) {
-  const questions = (bank === 'custom' ? 0 : 3) + (bank === 'builtin' ? 0 : custom);
+  const questions = policy.benchmark ? (policy.benchmark === mixed ? 3 : 1) : (bank === 'custom' ? 0 : 3) + (bank === 'builtin' ? 0 : custom);
   const probes = (policy.mode === 'drawing' ? 0 : questions) + (policy.mode === 'objective' ? 0 : 1);
   return labelText('cost', '{{targets}} 个账号 · 每轮最多 {{probes}} 次检测、{{scores}} 次视觉评分。每个异常账号最多追加 {{retests}} 轮复测。实际费用取决于模型和用量。', {
     targets: count, probes: count * probes, scores: policy.vision ? count : 0, retests: policy.maxRetests,
@@ -20,11 +21,13 @@ export function PolicyFields({ ext, policy, change, settings, bank }: {
   ext: Extension; policy: Policy; change: (p: Policy) => void; settings: Settings; bank: string;
 }) {
   const drawing = policy.mode !== 'objective';
-  const canAct = policy.mode === 'objective' || (policy.mode === 'both' && policy.vision);
+  const single = policy.benchmark && policy.benchmark !== mixed;
+  const canAct = !single && (policy.mode === 'objective' || (policy.mode === 'both' && policy.vision));
   const update = (patch: Partial<Policy>) => change({ ...policy, ...patch });
   return <>
     <fieldset>
       <label>{labelText('mode', '检测内容')}<select value={policy.mode} onChange={e => update({
+        benchmark: e.target.value === 'drawing' ? undefined : policy.benchmark,
         mode: e.target.value as Policy['mode'], vision: false, isolate: false, restore: false,
       })}>
         <option value="objective">{labelText('objective', '客观题')}</option><option value="drawing">{labelText('pelican', '鹈鹕绘图')}</option>
@@ -39,6 +42,7 @@ export function PolicyFields({ ext, policy, change, settings, bank }: {
       onChange={e => update({ vision: e.target.checked, isolate: false, restore: false })} />
       {ext.provider ? labelText('send', '发送本轮合成题图、轮次标识及评分要求到 {{recipient}}，可能产生费用', { recipient: ext.provider })
         : labelText('unconfigured', '未配置视觉模型，仅生成静态图。请在助手配置评分服务。')}</label>}
+    {single && <small>单题仅供观察，不能自动隔离或恢复账号。</small>}
     <div className="inspection-line">
       <label><input type="checkbox" checked={policy.isolate} disabled={!canAct}
         onChange={e => update({ isolate: e.target.checked })} /> {labelText('isolate', '自动隔离')}</label>

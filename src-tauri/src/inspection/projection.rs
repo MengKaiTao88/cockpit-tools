@@ -32,6 +32,8 @@ pub(super) fn extension(v: &Value) -> Option<Value> {
     }
     Some(
         json!({"version":digest(&v["version"])?,"initialized":v["initialized"].as_bool()?,
+        "benchmarks":v["benchmarks"].as_array().into_iter().flatten()
+            .filter_map(Value::as_str).filter(|id| benchmark(id)).take(32).collect::<Vec<_>>(),
         "judge": match v["judge"]["source"].as_str() {
             Some(choice @ ("local"|"preset"))=>json!({"source":choice,"preset":source(&v["judge"]["preset"])}),
             _=>Value::Null

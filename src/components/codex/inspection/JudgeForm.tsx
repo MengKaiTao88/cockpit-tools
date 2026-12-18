@@ -1,9 +1,20 @@
+import { ModelPicker, type Presets } from './ModelPicker';
 import { useRef, useState } from 'react';
 import type { Extension, JudgeSource, Visual, Pool } from './inspection';
 import { Button } from './WorkspaceUI';
 import { request } from './service';
 
-export function JudgeForm({ ext, model, refresh }: { ext: Extension; model: string; refresh: () => void }) {
+export function JudgeForm({
+  ext,
+  model,
+  refresh,
+  presets,
+}: {
+  presets: Presets;
+  ext: Extension;
+  model: string;
+  refresh: () => void;
+}) {
   const [source, pick] = useState<JudgeSource>(ext.judge?.source ?? 'local');
   const [local, edit] = useState(
     ext.judge?.source === 'local' ? ext.provider?.split(' / ')[1] || model : model,
@@ -76,31 +87,26 @@ export function JudgeForm({ ext, model, refresh }: { ext: Extension; model: stri
             {preset && <option value="preset">助手预设 · {preset}</option>}
           </select>
         </label>
-        <label>
-          裁判视觉模型名
-          {source === 'local' ? (
-            <input
-              list="ci-judge-models"
-              maxLength={96}
-              value={local}
-              onChange={(e) => {
-                edit(e.target.value);
-                report('');
-              }}
-            />
-          ) : (
-            <span>{selected}</span>
-          )}
-        </label>
-        <datalist id="ci-judge-models">
-          {[...new Set([model, 'gpt-5.4', 'gpt-5.2', 'gpt-4.1'])].map((name) => (
-            <option key={name} value={name} />
-          ))}
-        </datalist>
+        {source === 'local' ? (
+          <ModelPicker
+            label="裁判视觉模型名"
+            model={local}
+            presets={presets}
+            judge
+            change={(p) => {
+              edit(p.model);
+              report('');
+            }}
+          />
+        ) : (
+          <label>
+            裁判视觉模型名<span>{selected}</span>
+          </label>
+        )}
       </fieldset>
       <p>
         {source === 'local'
-          ? '可输入本机 API 支持的视觉模型。建议名称不代表已开通。测试将经过本机网关，可能使用账号池额度。'
+          ? '可输入本机 API 支持的视觉模型。预设来自账号测智，视觉能力以实际测试为准。测试将经过本机网关，可能使用账号池额度。'
           : '测试将发往所选助手预设。'}
       </p>
       <p>测试仅发送一张合成图片和评分要求，调用一次模型，可能产生费用。不会启动账号巡检或保存修改。</p>

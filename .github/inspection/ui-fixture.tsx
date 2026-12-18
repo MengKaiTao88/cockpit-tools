@@ -51,6 +51,7 @@ const pool = {
     records: [{ id: 'sample', phase: 'active', failStreak: 1, history: [round], lastCheckedAt: 2000 }],
   },
   auth: {
+    checkedMembers: 10,
     ...monitor,
     enabled: true,
     nextCheckAt: 1800000000000,
@@ -95,6 +96,7 @@ let finishCheck,
   badJob = false,
   detailError = false,
   smsRead = false;
+const configurations = [];
 const cardImages = [];
 const safePixel =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
@@ -105,6 +107,18 @@ const sms = {
 };
 window.__TAURI_INTERNALS__ = {
   invoke: async (cmd, args) => {
+    if (cmd === 'codex_wakeup_get_state')
+      return {
+        modelPresets: [
+          {
+            id: 'one',
+            name: 'Demo Vision',
+            model: 'demo-vision',
+            allowedReasoningEfforts: ['medium', 'high'],
+            defaultReasoningEffort: 'medium',
+          },
+        ],
+      };
     if (cmd === 'inspection_update_status' && args.check === false) return 'current';
     if (cmd === 'plugin:opener|open_url') {
       opened = args.url;
@@ -143,6 +157,7 @@ window.__TAURI_INTERNALS__ = {
       authWrites.push(q);
       return pool;
     }
+    if (q.kind === 'configure') configurations.push(q);
     if (q.kind === 'check') {
       if (!q.confirmed || !q.version) throw Error('missing consent');
       checks.push(q);
@@ -170,6 +185,7 @@ window.__TAURI_INTERNALS__ = {
       return {
         page: args.query.page,
         pages: 2,
+        total: 22,
         readOnly,
         jobs: args.query.page === 2 ? [{ ...job, id: 'other', label: 'z***', status: 'completed' }] : [job],
       };
@@ -466,17 +482,36 @@ async function exercise() {
   );
   await click('关闭抽屉');
   check(document.activeElement?.ariaLabel?.startsWith('账号历史 · '), 'restore focus');
+  const pickModel = async (name) => {
+    const select = document.querySelector('select[aria-label="' + name + '"]');
+    check(select?.options[1]?.text === 'Demo Vision', 'live presets ' + name);
+    select.value = 'demo-vision';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await wait();
+  };
+  await pickModel('测试模型预设');
+  check(document.querySelector('.ci-fields input').value === 'demo-vision', 'inline preset');
   await click('保存配置');
+  check(
+    !document.querySelector('option[value="cockpitMixed"]'),
+    'legacy assistant offers no unsupported bank',
+  );
+  await pickModel('检测模型预设');
+  check(document.querySelector('.inspection-settings input').value === 'demo-vision', 'drawer preset');
   document.querySelector('.inspection-settings input[type=checkbox]').click();
   await wait();
   check(find('保存设置').disabled && has('消耗模型额度'), 'cost consent');
   await click('关闭抽屉');
   await click('掉线恢复');
+  await click('API 成员 (1)');
+  check(has('按账号 ID') && has('上次检查 10 个成员'), 'separate API directory and checked count');
+  await click('返回掉线记录');
   check(
     has('上次自动重登') && has('下次检查') && has('导入失败') && !has('恢复记录') && !has('接码管理'),
     'auth',
   );
   await compareLayout();
+  check(has('上次检查 10 个成员') && has('掉线记录 1 条'), 'scope vs records');
   await click('恢复设置');
   check(has('人工暂停') && has('重试上限'), 'policy viewer');
   await click('保存恢复设置');
@@ -503,15 +538,27 @@ async function exercise() {
   await click('添加账号');
   await click('登录任务');
   check(!has('短信事件') && !has('模拟任务平台') && !smsReads && !smsWrites.length, 'list privacy');
+  check(has('共 22 条登录任务') && has('本页任务'), 'total vs page');
   await click('新建任务');
   const address = document.querySelector('dialog input[type=email]');
   check(address && !jobWrites.length && !opened, 'desktop creation');
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
-    address,
-    'demo@example.invalid',
+  const paste = async (text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    address.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+    await wait();
+  };
+  await paste('first@example.invalid\nsecond@example.invalid');
+  check(!address.value && find('确认创建本人任务').disabled, 'no ambiguous email');
+  await paste('bad%demo@example.invalid');
+  check(!address.value && find('确认创建本人任务').disabled, 'do not truncate unsupported local name');
+  await paste('demo@example.invalid----CANARY_EXTRA----ignored');
+  check(
+    address.value === 'demo@example.invalid' && !document.body.innerText.includes('CANARY_EXTRA'),
+    'only address extracted',
   );
-  address.dispatchEvent(new Event('input', { bubbles: true }));
-  await wait();
   await click('确认创建本人任务');
   check(jobWrites.length === 1 && jobWrites[0].confirmed && !opened && find('任务进度'), 'created detail');
   await click('本人授权');
@@ -805,18 +852,32 @@ async function exercise() {
   await click('关闭抽屉');
   await click('测试视觉裁判连通性');
   check(has('合成图片') && !judges.length && writes === 2, 'no account probe on open');
+  await pickModel('裁判视觉模型名预设');
   await click('确认测试一次');
   check(
-    judges[0]?.test && judges[0].model === 'sample' && !judges[0].account && has('8/10'),
+    judges[0]?.test && judges[0].model === 'demo-vision' && !judges[0].account && has('8/10'),
     'synthetic test',
   );
   await click('保存裁判');
   check(judges.length === 2 && !judges[1].test && judges[1].confirmed, 'judge saved');
   await click('关闭抽屉');
+  pool.quality.inspection.benchmarks = ['cockpitMixed', 'simple1', 'NOT_AVAILABLE'];
   pool.quality.inspection.initialized = false;
   await click('刷新');
   await click('立即测试全部有额度账号');
   check(find('保存设置') && has('定时智力巡检') && !has('暂无确认有额度'), 'configure first');
+  const bank = document.querySelector('select[aria-label="测试题目"]');
+  check(bank?.value === 'cockpitMixed' && !has('NOT_AVAILABLE') && has('8 次检测'), 'default official bank');
+  bank.value = 'simple1';
+  bank.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait();
+  check(has('4 次检测') && has('单题仅供观察') && find('保存设置').disabled, 'single question with drawing');
+  const action = [...document.querySelectorAll('label')].find((l) => l.textContent.includes('自动隔离'));
+  check(action?.querySelector('input')?.disabled, 'single question cannot isolate');
+  bank.value = 'builtin';
+  bank.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait();
+  check(has('8 次检测') && !has('单题仅供观察'), 'restore rotation');
   await click('关闭抽屉');
   pool.quality.inspection.initialized = true;
   await click('刷新');
@@ -869,6 +930,30 @@ async function exercise() {
   await click('立即测试全部有额度账号');
   await click('确认执行');
   check(checks.length === 6 && checks[5].account === nextId && has('已提交 2 / 2'), 'serial eligible batch');
+  pool.quality.records.push({ ...record, id: await accountKey('removed'), checking: true });
+  await click('刷新');
+  await click('未匹配历史 (1)');
+  check(
+    has('不计入库内账号和检测统计') && has('API 内账号 (1)') && has('非 API 内 (2)'),
+    'unmatched history outside current directory',
+  );
+  await click('保存配置');
+  const configured = document.querySelector('select[aria-label="测试题目"]');
+  check(configured.value === 'builtin', 'existing settings retained');
+  configured.value = 'simple1';
+  configured.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait();
+  const boxes = document.querySelectorAll('.inspection-settings input[type="checkbox"]');
+  boxes[boxes.length - 1].click();
+  await wait();
+  await click('保存设置');
+  check(
+    configurations.length === 1 &&
+      configurations[0].policy.benchmark === 'simple1' &&
+      configurations[0].edit.bankMode === 'builtin' &&
+      !configurations[0].enabled,
+    'confirmed topic without enabling schedule',
+  );
   document.body.dataset.test = 'passed';
 }
 exercise().catch((e) => {

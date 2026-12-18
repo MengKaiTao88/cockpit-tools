@@ -70,7 +70,9 @@ function plan(settings, mode, row, makeChallenge) {
 async function measure(host, row, policy, runId, signal) {
   const { monitor, provider, makeChallenge, gradeChallenge, gradeCustom } = host;
   const settings = monitor.state.settings;
-  const questions = plan(settings, policy.mode, row, makeChallenge);
+  const questions = policy.benchmark
+    ? host.bank.plan(policy.benchmark)
+    : plan(settings, policy.mode, row, makeChallenge);
   const probe = async (q) => {
     const deadline = AbortSignal.timeout(settings.questionTimeoutSeconds * 1000);
     try {
@@ -90,7 +92,9 @@ async function measure(host, row, policy, runId, signal) {
   for (const question of questions) {
     if (signal.aborted) break;
     const response = await probe(question);
-    const grade = await (question.builtin ? gradeChallenge : gradeCustom)(question, response);
+    const grade = await (
+      policy.benchmark ? host.bank.grade : question.builtin ? gradeChallenge : gradeCustom
+    )(question, response);
     answers.push({
       result: grade.result,
       reason: grade.reason,
@@ -154,6 +158,7 @@ export function attach(host) {
       settings(),
       config(),
       host.provider?.identity,
+      host.bank?.version,
       monitor.state.enabled,
       targets(),
     ]);
@@ -186,16 +191,28 @@ export function attach(host) {
       initialized: !!config(),
       policy: config()?.policy || initial(settings()),
       judge: host.judge?.info,
+      benchmarks: host.bank?.ids ?? [],
       provider: host.provider?.label || null,
       needsReview: !!config() && !compatible(),
       targets: targets().length,
       scopeChanged: !!config() && targets().some((id) => !config().scope?.includes(id)),
     };
   }
+  function supported(policy, bankMode) {
+    if (policy.benchmark === undefined) return true;
+    return (
+      bankMode === 'builtin' &&
+      policy.mode !== 'drawing' &&
+      host.bank?.ids.includes(policy.benchmark) &&
+      (policy.benchmark === 'cockpitMixed' || (!policy.isolate && !policy.restore))
+    );
+  }
   function compatible() {
     return (
       Array.isArray(config()?.scope) &&
       validPolicy(config()?.policy) &&
+      supported(config().policy, settings().bankMode) &&
+      (!config().policy.benchmark || config().bankVersion === host.bank?.version) &&
       config().revision === monitor.state.revision &&
       config().settingsHash === hash(settings()) &&
       (!config().policy.vision || (!!host.provider && config().recipient === hash(host.provider.identity)))
@@ -209,6 +226,7 @@ export function attach(host) {
       !validPolicy(policy) ||
       typeof enabled !== 'boolean' ||
       !edit ||
+      !supported(policy, edit.bankMode) ||
       (policy.vision && !host.provider) ||
       monitor.pending ||
       monitor.manualQueue.size ||
@@ -220,7 +238,7 @@ export function attach(host) {
       Object.keys(edit).some(
         (k) => !['model', 'effort', 'bankMode', 'intervalMinutes', 'concurrency'].includes(k),
       ) ||
-      Object.keys(policy).some((k) => !Object.hasOwn(initial(settings()), k))
+      Object.keys(policy).some((k) => k !== 'benchmark' && !Object.hasOwn(initial(settings()), k))
     )
       throw Error('invalid');
     const patch = {
@@ -251,13 +269,15 @@ export function attach(host) {
       ['recoveryMinutes', 'recoverThreshold', 'restore'].some((key) => previous.policy[key] !== policy[key]);
     const changedEvidence =
       previous &&
-      ['degradeThreshold', 'confirmMinutes', 'isolate', 'maxRetests'].some(
-        (key) => previous.policy[key] !== policy[key],
-      );
+      (previous.bankVersion !== (policy.benchmark ? host.bank.version : undefined) ||
+        ['benchmark', 'degradeThreshold', 'confirmMinutes', 'isolate', 'maxRetests'].some(
+          (key) => previous.policy[key] !== policy[key],
+        ));
     monitor.state.inspection = {
       policy,
       legacy,
       scope: targets(),
+      ...(policy.benchmark ? { bankVersion: host.bank.version } : {}),
       revision: monitor.state.revision + 1,
       settingsHash: hash({ ...settings(), ...patch }),
       recipient: policy.vision ? hash(host.provider.identity) : null,
@@ -425,6 +445,7 @@ export function attach(host) {
         questions,
         roundMode,
         policy.mode,
+        ...(policy.benchmark ? [policy.benchmark, host.bank.version] : []),
         policy.threshold,
         config().recipient,
         fresh.generation,
@@ -460,6 +481,7 @@ export function attach(host) {
         basis,
         plannedAt: row.nextDueAt,
         bank: settings().bankMode,
+        ...(policy.benchmark ? { benchmark: policy.benchmark } : {}),
       };
       row.lastRunId = runId;
       state.pending = runId;

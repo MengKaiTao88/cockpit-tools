@@ -142,7 +142,8 @@ export function QualityPage({
     ext = quality.inspection,
     threshold = ext?.policy.threshold ?? 0;
   const [filter, select] = useState<Filter>('all');
-  const [group, groupBy] = useState<'in' | 'out' | 'unknown'>();
+  type Bucket = 'in' | 'out' | 'unknown' | 'history';
+  const [group, groupBy] = useState<Bucket>();
   const [query, search] = useState('');
   const [onlySelected, limit] = useState(false);
   const [dialog, open] = useState<'batch' | 'stop' | 'clear'>();
@@ -170,8 +171,9 @@ export function QualityPage({
   }, [people, quality.records, threshold]);
   const inApi = rows.filter((r) => r.person.inApi === true).length;
   const outside = rows.filter((r) => r.person.inApi === false).length;
-  const unknown = rows.length - inApi - outside;
-  const buckets: ['in' | 'out' | 'unknown', React.ReactNode][] = [
+  const unmatched = rows.filter((r) => !people.has(r.person.key)).length;
+  const unknown = people.size - inApi - outside;
+  const buckets: [Bucket, React.ReactNode][] = [
     [
       'in',
       <>
@@ -187,16 +189,28 @@ export function QualityPage({
     ],
   ];
   if (unknown) buckets.push(['unknown', '归属未知 (' + unknown + ')']);
+  if (unmatched) buckets.push(['history', '未匹配历史 (' + unmatched + ')']);
   const chosen =
-    group && (group !== 'unknown' || unknown) ? group : inApi ? 'in' : outside ? 'out' : 'unknown';
+    group && buckets.some(([key]) => key === group)
+      ? group
+      : inApi
+        ? 'in'
+        : outside
+          ? 'out'
+          : unknown
+            ? 'unknown'
+            : unmatched
+              ? 'history'
+              : 'in';
   const visible = rows.filter(
     ({ person: p, status }) =>
-      (p.inApi === true ? 'in' : p.inApi === false ? 'out' : 'unknown') === chosen &&
+      (!people.has(p.key) ? 'history' : p.inApi === true ? 'in' : p.inApi === false ? 'out' : 'unknown') ===
+        chosen &&
       (!onlySelected || !selected?.size || selected.has(p.key)) &&
       (filter === 'all' || status === filter) &&
       [p.label, p.group, p.plan].join(' ').toLowerCase().includes(query.toLowerCase().trim()),
   );
-  const count = (kind: Verdict) => rows.filter((r) => r.status === kind).length;
+  const count = (kind: Verdict) => rows.filter((r) => people.has(r.person.key) && r.status === kind).length;
   const counts: [string, number | string, Tone][] = [
     ['库内 OAuth', people.size, ''],
     ['API 内', inApi, ''],
@@ -285,6 +299,9 @@ export function QualityPage({
         clear={() => open('clear')}
         stop={() => open('stop')}
       />
+      {chosen === 'history' && unmatched > 0 && (
+        <p className="ci-feedback">有 {unmatched} 条历史记录未匹配当前账号库，不计入库内账号和检测统计。</p>
+      )}
       {progress && (
         <div className="ci-feedback" role="status">
           {progress}

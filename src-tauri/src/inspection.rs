@@ -101,6 +101,8 @@ pub struct Edit {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InspectionPolicy {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    benchmark: Option<String>,
     mode: String,
     vision: bool,
     isolate: bool,
@@ -113,9 +115,19 @@ pub struct InspectionPolicy {
     recovery_minutes: u16,
     question_timeout_seconds: u16,
 }
+const BENCHMARKS: &str = "cockpitMixed ifeval1075 simple1 simple4 livezebra5 cockpitMathExactV1 cockpitCodeTraceV1 cockpitContextLedgerV1 cockpitMultiStepV1";
+
+fn benchmark(id: &str) -> bool {
+    BENCHMARKS.split_ascii_whitespace().any(|key| key == id)
+}
+
 impl InspectionPolicy {
     fn valid(&self) -> bool {
         matches!(self.mode.as_str(), "objective" | "drawing" | "both")
+            && self.benchmark.as_deref().map_or(true, |id| {
+                benchmark(id) && self.mode != "drawing"
+                    && (id == "cockpitMixed" || (!self.isolate && !self.restore))
+            })
             && (1..=10).contains(&self.threshold)
             && (1..=10).contains(&self.max_retests)
             && (1..=1440).contains(&self.confirm_minutes)
@@ -226,6 +238,7 @@ const REASONS: &str = "correct wrong_answer format_error matcher_error request_f
 fn round(v: &Value) -> Value {
     json!({"runId":projection::uuid(&v["runId"]),"parent":projection::uuid(&v["parent"]),
         "basis":projection::digest(&v["basis"]),"trigger":code(&v["trigger"],"scheduled manual retest"),
+        "benchmark":v["benchmark"].as_str().filter(|id| benchmark(id)),
         "bank":code(&v["bank"],BANK),"mode":code(&v["mode"],"objective both drawing"),
         "startedAt":time(&v["startedAt"]),"plannedAt":time(&v["plannedAt"]),
         "action":code(&v["action"],"isolate restore isolate_pending restore_pending"),
@@ -258,7 +271,7 @@ fn quality_record(row: &Value) -> Result<Value> {
 fn auth_record(row: &Value) -> Result<Value> {
     Ok(
         json!({"id":account_key(row)?, "observedAt":time(&row["observedAt"]),
-        "attempts":row["attempts"].as_u64(),"nextRetryAt":time(&row["nextRetryAt"]),
+        "startedAt":time(&row["startedAt"]),"attempts":row["attempts"].as_u64(),"nextRetryAt":time(&row["nextRetryAt"]),
         "recoveredAt":time(&row["recoveredAt"]),"ticket":projection::digest(&row["ticket"]),
         "canAuthorize":row["canAuthorize"]==true,"jobStatus":code(&row["jobStatus"],"completed failed canceled"),
         "jobId":row["jobId"].as_str().and_then(|id|Uuid::parse_str(id).ok()),
@@ -306,6 +319,7 @@ fn pool_view(pool: &Value) -> Result<Value> {
     quality["inspection"] = json!(projection::extension(&q["inspection"]));
     let mut auth = monitor(&pool["authMonitor"], auth_record)?;
     recovery::project(&pool["authMonitor"], &mut auth);
+    auth["checkedMembers"]=json!(pool["authMonitor"]["checkedMembers"].as_u64());
     auth["maxAttempts"] = json!(pool["authMonitor"]["settings"]["maxAttempts"].as_u64());
     Ok(
         json!({"connected":pool["connected"].as_bool().ok_or(INCOMPATIBLE)?,
@@ -431,7 +445,7 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
             let pagination = &response["pagination"];
             Ok(
                 json!({"jobs":rows.iter().map(|j|job_view(j,false)).collect::<Result<Vec<_>>>()?,
-                "page":pagination["page"].as_u64().ok_or(INCOMPATIBLE)?, "pages":pagination["totalPages"].as_u64().ok_or(INCOMPATIBLE)?}),
+                "total":pagination["total"].as_u64(),"page":pagination["page"].as_u64().ok_or(INCOMPATIBLE)?, "pages":pagination["totalPages"].as_u64().ok_or(INCOMPATIBLE)?}),
             )
         }
         Query::Detail { id } => {
@@ -482,6 +496,10 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                     confirmed: true,
                 } if ext["version"] == version
                     && policy.valid()
+                    && policy.benchmark.as_deref().map_or(true, |id| {
+                        edit.bank_mode == "builtin" && ext["benchmarks"].as_array()
+                            .is_some_and(|choices| choices.iter().any(|choice| choice == id))
+                    })
                     && (!policy.vision || ext["provider"].is_string()) =>
                 {
                     save_body(&view, &view["quality"]["settings"], &edit, enabled, true)?;
