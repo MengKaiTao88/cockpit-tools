@@ -96,6 +96,8 @@ async function measure(host, row, policy, runId, signal) {
       policy.benchmark ? host.bank.grade : question.builtin ? gradeChallenge : gradeCustom
     )(question, response);
     answers.push({
+      ...(policy.benchmark ? { benchmark: question.id } : {}),
+      questionRef: hash([question.id ?? null, question.prompt ?? null]),
       result: grade.result,
       reason: grade.reason,
       completed: grade.result !== 'ungraded',
@@ -197,7 +199,7 @@ export function attach(host) {
       scheduleGroupId,
       timezone,
       groups: groups(),
-      questions: questions.map(({ id, enabled }, index) => ({ id, enabled, index: index + 1 })),
+      questions: (questions ?? []).map(({ id, enabled }, index) => ({ id, enabled, index: index + 1 })),
     };
   }
   function planPatch(plan) {
@@ -209,6 +211,7 @@ export function attach(host) {
       typeof cron !== 'string' ||
       cron.length > 160 ||
       cron.trim().split(/\s+/).length !== 5 ||
+      !Array.isArray(settings().questions) ||
       !Array.isArray(questions) ||
       questions.length > 20
     )
@@ -243,6 +246,14 @@ export function attach(host) {
       }),
     };
   }
+  function unsafeLegacyAction() {
+    return (
+      !config() &&
+      settings().bankMode === 'custom' &&
+      settings().actionEnabled &&
+      (settings().questions ?? []).filter((q) => q.enabled).length <= 1
+    );
+  }
   function status() {
     return {
       schema: 2,
@@ -253,12 +264,18 @@ export function attach(host) {
       benchmarks: host.bank?.ids ?? [],
       plan: currentPlan(),
       provider: host.provider?.label || null,
-      needsReview: !!config() && !compatible(),
+      needsReview: unsafeLegacyAction() || (!!config() && !compatible()),
       targets: targets().length,
       scopeChanged: !!config() && targets().some((id) => !config().scope?.includes(id)),
     };
   }
-  function supported(policy, bankMode) {
+  function supported(policy, bankMode, questions = settings().questions) {
+    if (
+      bankMode === 'custom' &&
+      (policy.isolate || policy.restore) &&
+      (!Array.isArray(questions) || questions.filter((q) => q.enabled).length <= 1)
+    )
+      return false;
     if (policy.benchmark === undefined) return true;
     return (
       bankMode === 'builtin' &&
@@ -286,7 +303,6 @@ export function attach(host) {
       !validPolicy(policy) ||
       typeof enabled !== 'boolean' ||
       !edit ||
-      !supported(policy, edit.bankMode) ||
       (policy.vision && !host.provider) ||
       monitor.pending ||
       monitor.manualQueue.size ||
@@ -302,6 +318,7 @@ export function attach(host) {
     )
       throw Error('invalid');
     const advanced = plan ? planPatch(plan) : {};
+    if (!supported(policy, edit.bankMode, advanced.questions)) throw Error('unavailable');
     const scope = targets(advanced.scheduleGroupId);
     if (plan && plan.targets !== scope.length) throw Error('changed');
     const patch = {
@@ -472,6 +489,7 @@ export function attach(host) {
   }
 
   monitor.runAccount = async (row, signal, manual, batch, metadata = {}) => {
+    if (unsafeLegacyAction()) return;
     if (!config()) return original(row, signal, manual, batch, metadata);
     const id = row.accountId;
     if (
@@ -555,7 +573,7 @@ export function attach(host) {
         basis,
         plannedAt: row.nextDueAt,
         bank: settings().bankMode,
-        ...(policy.benchmark ? { benchmark: policy.benchmark } : {}),
+        ...(policy.benchmark ? { benchmark: policy.benchmark, bankVersion: host.bank.version } : {}),
       };
       row.lastRunId = runId;
       state.pending = runId;
@@ -779,7 +797,7 @@ export function attach(host) {
         monitor.pool.connected;
       if (row.inspection?.pending && record.canReconcile) record.nextDueAt = null;
       record.scheduled &&=
-        !config() ||
+        (!config() && !unsafeLegacyAction()) ||
         (valid &&
           allowed.has(row.accountId) &&
           config().scope.includes(row.accountId) &&

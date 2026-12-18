@@ -22,6 +22,8 @@ type History = { key: string; mode: 'quality' | 'auth' };
 type Source = DirectorySource & { authorize: (id: string) => void };
 type WorkspaceProps = Source & {
   openTwoFactor?: () => void;
+  adding?: boolean;
+  oauthAdded?: boolean;
   addAccount?: () => void;
   reloadAccounts?: () => Promise<unknown>;
   view: View;
@@ -159,7 +161,13 @@ function Workspace(props: WorkspaceProps & LinkProps) {
     return (
       <JobPage
         orderButton={
-          <OrderImport source={props} addAccount={props.addAccount} reload={props.reloadAccounts} />
+          <OrderImport
+            adding={props.adding}
+            oauthAdded={props.oauthAdded}
+            source={props}
+            addAccount={props.addAccount}
+            reload={props.reloadAccounts}
+          />
         }
         initial={props.linked?.job}
         recovery={() => props.change('auth')}

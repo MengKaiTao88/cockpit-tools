@@ -1,6 +1,17 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
-import { open, readdir, lstat, statfs, rename, unlink, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import {
+  mkdir,
+  mkdtemp,
+  rm,
+  open,
+  readdir,
+  lstat,
+  statfs,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, join, relative } from 'node:path';
 import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 
@@ -24,7 +35,7 @@ export async function backup({ root, stores, key }) {
   const files = await inventory(stores);
   const space = await statfs(root);
   const bytes = files.reduce((n, f) => n + f.size, 0);
-  if (space.bsize * space.bavail < bytes * 2 + 16 * 1024 * 1024) throw Error('space');
+  if (space.bsize * space.bavail < bytes * 3 + 16 * 1024 * 1024) throw Error('space');
   const destination = join(root, randomUUID() + '.backup');
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -58,7 +69,10 @@ export async function backup({ root, stores, key }) {
   return destination;
 }
 
-export async function verifyBackup(path, key) {
+export function verifyBackup(path, key) {
+  return scanBackup(path, key);
+}
+async function scanBackup(path, key, visit) {
   const fd = await open(path, 'r');
   const header = Buffer.alloc(16),
     tag = Buffer.alloc(16);
@@ -90,10 +104,12 @@ export async function verifyBackup(path, key) {
       const row = JSON.parse(line);
       if (typeof row === 'string') {
         const bytes = Buffer.from(row, 'base64');
+        if (visit) await visit(entries.length, bytes);
         digest.update(bytes);
         length += bytes.length;
       } else {
         if (row.size !== length || row.digest !== digest.digest('hex')) throw Error('corrupt');
+        if (visit) await visit(entries.length, null);
         entries.push(row);
         length = 0;
         digest = createHash('sha256');
@@ -105,6 +121,73 @@ export async function verifyBackup(path, key) {
     input.destroy();
     cipher.destroy();
     lines.close();
+  }
+}
+
+// Use only authenticated paths from the first pass. A second pass must agree before
+// returning the new directory. Never unpack into a running service's data directory.
+export async function restoreIsolated(path, key, root, storeCount) {
+  const entries = await verifyBackup(path, key);
+  const folder = await mkdtemp(join(root, 'restore-'));
+  let file;
+  try {
+    for (let i = 0; i < storeCount; i++) await mkdir(join(folder, String(i)));
+    const restored = await scanBackup(path, key, async (i, chunk) => {
+      if (!file) {
+        const row = entries[i];
+        if (
+          !row ||
+          !Number.isInteger(row.index) ||
+          row.index < 0 ||
+          row.index >= storeCount ||
+          typeof row.name !== 'string' ||
+          row.name
+            .split(/[\\/]/)
+            .some((part) => !part || part === '.' || part === '..' || /[:\u0000-\u001f]/.test(part))
+        )
+          throw Error('path');
+        const destination = join(folder, String(row.index), row.name);
+        await mkdir(dirname(destination), { recursive: true });
+        file = await open(destination, 'wx', 0o600);
+      }
+      if (chunk === null) {
+        await file.sync();
+        await file.close();
+        file = undefined;
+      } else await file.writeFile(chunk);
+    });
+    if (file || JSON.stringify(restored) !== JSON.stringify(entries)) throw Error('changed');
+    return folder;
+  } catch (error) {
+    await file?.close();
+    await rm(folder, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+async function rehearse(system, copy) {
+  const folder = await restoreIsolated(copy, system.key, system.root, system.stores.length);
+  try {
+    const restored = await inventory(system.stores.map((_, i) => join(folder, String(i))));
+    const actual = await inventory(system.stores);
+    if (restored.length !== actual.length) throw Error('changed');
+    async function checksum(path) {
+      const digest = createHash('sha256');
+      for await (const chunk of createReadStream(path)) digest.update(chunk);
+      return digest.digest('hex');
+    }
+    for (const [i, row] of restored.entries()) {
+      const file = actual[i];
+      if (
+        row.index !== file.index ||
+        row.name !== file.name ||
+        row.size !== file.size ||
+        (await checksum(row.path)) !== (await checksum(file.path))
+      )
+        throw Error('changed');
+    }
+  } finally {
+    await rm(folder, { recursive: true, force: true });
   }
 }
 
@@ -121,27 +204,13 @@ export async function transition(system, next) {
     await lock.writeFile(JSON.stringify({ active, next }));
     await lock.sync();
     release = false;
-    await system.stop(active);
     let attempted = false;
     try {
+      await system.stop(active);
       const copy = await backup(system);
       await lock.writeFile('\n' + JSON.stringify({ copy }));
       await lock.sync();
-      const metadata = await verifyBackup(copy, system.key);
-      const files = await inventory(system.stores);
-      if (metadata.length !== files.length) throw Error('changed');
-      for (const [i, row] of metadata.entries()) {
-        const file = files[i];
-        const digest = createHash('sha256');
-        for await (const chunk of createReadStream(file.path)) digest.update(chunk);
-        if (
-          file.index !== row.index ||
-          file.name !== row.name ||
-          file.size !== row.size ||
-          digest.digest('hex') !== row.digest
-        )
-          throw Error('changed');
-      }
+      await rehearse(system, copy);
       attempted = true;
       await system.start(next);
       if (!(await system.healthy(next))) throw Error('health');

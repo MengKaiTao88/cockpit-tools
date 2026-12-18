@@ -137,7 +137,7 @@ function assistant(saved, bank) {
     recoveryMinutes: 5,
     questionTimeoutSeconds: 45,
   };
-  const save = (changes = {}, plan) =>
+  const save = (changes = {}, plan, bankMode = 'builtin') =>
     api.command({
       type: 'configure',
       plan,
@@ -145,7 +145,7 @@ function assistant(saved, bank) {
       version: api.status().version,
       enabled: true,
       policy: { ...edit, ...changes },
-      settings: { model: 'demo', effort: 'high', intervalMinutes: 60, concurrency: 2, bankMode: 'builtin' },
+      settings: { model: 'demo', effort: 'high', intervalMinutes: 60, concurrency: 2, bankMode },
     });
   const tick = async () => {
     const row = monitor.state.records[accountId];
@@ -387,6 +387,9 @@ test('official bank enforces availability, exact prompt, graded count and no ref
   assert.equal(h.row.history[0].plannedCount, 1);
   assert.doesNotMatch(JSON.stringify(h.row.history), /demo answer|demo prompt/);
   assert.equal(h.api.status().policy.benchmark, 'simple1');
+  assert.equal(h.row.history[0].bankVersion, bank.version);
+  assert.equal(h.row.history[0].questions[0].benchmark, 'simple1');
+  assert.match(h.row.history[0].questions[0].questionRef, /^[a-f0-9]{64}$/);
   bank.version = 'demo-bank-v2';
   assert.equal(h.api.status().needsReview, true);
 });
@@ -421,9 +424,25 @@ test('plan preview does not activate a schedule, changed scope and stale preview
   assert.equal(preview.next, 4600000);
   assert.equal(h.monitor.state.enabled, false);
   await assert.rejects(h.save(policy, { ...plan, targets: 0 }));
-  await h.save(policy, { ...plan, targets: 1 });
+  for (const action of ['isolate', 'restore']) {
+    await assert.rejects(h.save({ ...policy, [action]: true }, { ...plan, targets: 1 }, 'custom'));
+  }
+  await h.save(policy, { ...plan, targets: 1 }, 'custom');
   assert.equal(h.monitor.state.settings.dailyTime, '09:20');
   assert.equal(h.api.status().plan.questions[0].id, 'demo');
   assert.doesNotMatch(JSON.stringify(h.api.status()), /Synthetic/);
   await assert.rejects(h.save(policy, { ...plan, targets: 1, scheduleGroupId: 'bogus' }));
+});
+
+test('legacy single-question actions wait for a policy review', async () => {
+  const h = assistant();
+  Object.assign(h.monitor.state.settings, {
+    bankMode: 'custom',
+    actionEnabled: true,
+    questions: [{ enabled: true }],
+  });
+  h.monitor.state.enabled = true;
+  assert.equal(h.api.status().needsReview, true);
+  await h.tick();
+  assert.equal(h.row.history.length, 0);
 });

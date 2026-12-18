@@ -12,6 +12,8 @@ if ($Action -eq 'Protect') {
     $key=[Convert]::FromBase64String([Console]::ReadLine())
     if ($key.Length -ne 32) {throw 'Invalid length'}
     $wrapped=[Security.Cryptography.ProtectedData]::Protect($key,$null,'CurrentUser')
+    $check=[Security.Cryptography.ProtectedData]::Unprotect($wrapped,$null,'CurrentUser')
+    if([Convert]::ToBase64String($check) -cne [Convert]::ToBase64String($key)){throw 'Verification failed'}
     [Console]::Write([Convert]::ToBase64String($wrapped))
     return
 }
@@ -36,7 +38,7 @@ $original=@(Get-ChildItem -LiteralPath $store -Filter '*.lnk')
 if ($original.Count -ne 2) {throw 'Incomplete startup backup'}
 foreach($old in $original){
     $path=Join-Path $startup $old.Name
-    if((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path).Hash -ne (Get-FileHash -LiteralPath $old.FullName).Hash){throw 'Shortcut changed'}
+    if((Test-Path -LiteralPath $path) -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($path)) -cne [Convert]::ToBase64String([IO.File]::ReadAllBytes($old.FullName))){throw 'Shortcut changed'}
 }
 if(Test-Path -LiteralPath $unified){
     $oldLink=$wsh.CreateShortcut($unified)

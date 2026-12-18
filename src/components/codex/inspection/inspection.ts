@@ -63,6 +63,8 @@ export type Visual = {
   rubric: string;
 };
 export type Round = {
+  bankVersion?: string | null;
+  questions?: { benchmark?: string | null; questionRef?: string | null; reason: string; result: string }[];
   runId?: string;
   parent?: string;
   trigger?: 'manual' | 'scheduled' | 'retest' | 'unknown';

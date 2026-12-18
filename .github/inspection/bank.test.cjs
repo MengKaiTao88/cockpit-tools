@@ -12,6 +12,15 @@ test('isolated helper loads Cockpit questions and the matching original grader',
   const dir = join(root, 'inspection');
   stageExtension(dir);
   const runtime = await import(pathToFileURL(join(dir, 'windows.mjs')));
+  const expected = [{ id: 'first' }, { id: 'second' }];
+  const fetchPage = async (page) => ({
+    pagination: { page, total: 2, totalPages: 2 },
+    jobs: [expected[page - 1]],
+  });
+  assert.deepEqual(await runtime.readJobs(fetchPage, expected), expected);
+  await assert.rejects(
+    runtime.readJobs(async (page) => ({ ...(await fetchPage(page)), jobs: [expected[0]] }), expected),
+  );
   const web = [{ status: 'completed' }];
   const pool = { authMonitor: { running: false }, qualityMonitor: { running: false, records: [] } };
   assert.equal(runtime.idle({ sourceReady: true, pool, jobs: web }), true);
@@ -53,4 +62,23 @@ test('isolated helper loads Cockpit questions and the matching original grader',
   assert.equal(grade('Answer: A'), 'failed');
   assert.equal(grade('Answer: A\nAnswer: B'), 'ungraded');
   assert.equal(grade('x'.repeat(65537)), 'ungraded');
+});
+
+test('embedded helper contains only staged files and matches its sources', (t) => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'mock-embedded-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const bundle = join(dir, 'bundle.json');
+  require('node:child_process').execFileSync(process.execPath, [
+    require.resolve('../../scripts/inspection/build-bank.cjs'),
+    bundle,
+    '--embed',
+  ]);
+  const actual = JSON.parse(fs.readFileSync(bundle, 'utf8'));
+  const staged = join(dir, 'stage');
+  stageExtension(staged);
+  assert.deepEqual(Object.keys(actual).sort(), fs.readdirSync(staged).sort());
+  for (const [name, text] of Object.entries(actual)) {
+    assert.match(name, /^[a-zA-Z0-9_-]+(?:\.generated)?\.(?:mjs|json|ps1)$/);
+    assert.equal(text, fs.readFileSync(join(staged, name), 'utf8'));
+  }
 });

@@ -1,3 +1,4 @@
+import { confirmedOrders } from './orders';
 import { useEffect, useState } from 'react';
 import {
   getCodexQuotaWindows,
@@ -16,6 +17,7 @@ export type DirectorySource = {
   selected?: ReadonlySet<string>;
 };
 export type Person = {
+  orders?: string[];
   key: string;
   label: string;
   group: string;
@@ -59,6 +61,7 @@ export async function directory({
         const wins = a.quota && !a.quota_error ? getCodexQuotaWindows(a.quota) : [];
         const plan = (a.plan_type || a.auth_file_plan_type || '').toUpperCase();
         const card: Person = {
+          orders: confirmedOrders(a.account_note ?? ''),
           key,
           label: (prefix ? prefix + '***' : '账号') + ' · ' + key.slice(0, 6),
           group: names.get(a.id) ?? '',

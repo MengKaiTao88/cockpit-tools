@@ -11,7 +11,7 @@ const fields = (v, keys) => Object.fromEntries(keys.split(' ').filter(k =>
 const monitor = 'enabled running lastCheckAt nextCheckAt';
 const policy = 'benchmark mode vision isolate restore threshold maxRetests confirmMinutes degradeThreshold recoverThreshold recoveryMinutes questionTimeoutSeconds';
 const record = 'accountId phase lastRunId inspectionStatus passStreak reason failStreak lastCheckedAt nextDueAt checking queued scheduled';
-const round = 'runId parent basis trigger bank benchmark mode startedAt plannedAt action at model effort result reason plannedCount passedCount completedCount';
+const round = 'runId parent basis trigger bank bankVersion benchmark mode startedAt plannedAt action at model effort result reason plannedCount passedCount completedCount';
 
 function summary(q) {
   return { ...fields(q, monitor), lastError: q.lastError ? 'error' : '' };
@@ -19,7 +19,9 @@ function summary(q) {
 function qualityRow(row) {
   return { ...fields(row,record), history: row.history.slice(-12).map(item => {
     const v = item.visual;
-    return { ...fields(item,round), visual: !v ? null : {
+    return { ...fields(item,round),
+      questions: Array.isArray(item.questions) ? item.questions.slice(0,23).map(q=>fields(q,'benchmark questionRef reason result')) : [],
+      visual: !v ? null : {
       ...fields(v,'reason source at hasImage rubric score'),
       parts: v.parts?.filter(Number.isInteger).slice(0,4),
       findings: v.findings?.filter(f => /^[a-z_]{1,32}$/.test(f)).slice(0,8),

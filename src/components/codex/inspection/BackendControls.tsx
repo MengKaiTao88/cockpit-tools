@@ -3,7 +3,7 @@ import { Button } from './WorkspaceUI';
 import { request } from './service';
 import type { BackendState } from './inspection';
 const labels = { merge: '切换到统一后台', restore: '恢复原双后台', backup: '备份后台数据' };
-export function BackendControls() {
+export function BackendControls({ available }: { available: boolean }) {
   const [mode, set] = useState<BackendState['state']>();
   const [selected, choose] = useState<keyof typeof labels>();
   const [message, report] = useState('');
@@ -17,7 +17,7 @@ export function BackendControls() {
     void read();
   }, []);
   const run = async () => {
-    if (lock.current || !selected) return;
+    if (!available || lock.current || !selected) return;
     lock.current = true;
     wait(true);
     try {
@@ -37,7 +37,9 @@ export function BackendControls() {
   return (
     <section className="ci-management">
       <p>上次切换状态 · {mode === 'merged' ? '统一后台' : '原双后台'}</p>
-      {selected ? (
+      {!available ? (
+        <small>服务离线或只读，暂时无法切换或备份。</small>
+      ) : selected ? (
         <>
           <p>
             {labels[selected]}前将检查本机版本和任务状态。

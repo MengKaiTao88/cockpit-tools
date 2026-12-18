@@ -236,7 +236,7 @@ export function CodexAccountsView(props: CodexAccountsViewProps) {
       />
 
       {props.active && isInspectionTab(activeTab) && (
-        <InspectionWorkspace openTwoFactor={props.openTwoFactor} addAccount={() => openCodexAddModal("oauth")} reloadAccounts={async () => fetchAccounts()} view={activeTab} change={setActiveTab} accounts={accounts}
+        <InspectionWorkspace adding={props.showAddModal} oauthAdded={props.addTab === "oauth" && props.addStatus === "success"} openTwoFactor={props.openTwoFactor} addAccount={() => openCodexAddModal("oauth")} reloadAccounts={async () => fetchAccounts()} view={activeTab} change={setActiveTab} accounts={accounts}
           apiIds={localAccessCollection?.accountIds} running={props.localAccessState?.running}
           groups={props.codexGroups} privacy={props.privacyModeEnabled} selected={props.selected}
           authorize={id => {

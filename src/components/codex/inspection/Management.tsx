@@ -50,7 +50,10 @@ function Dashboard({ source, openTwoFactor }: { source: DirectorySource; openTwo
   if (!data || !people) return <p>正在读取本机状态…</p>;
   const { tasks, pool, rows } = data;
   const matches = [...people.values()].filter((p) =>
-    [p.label, p.plan, p.group].join(' ').toLowerCase().includes(query.trim().toLowerCase()),
+    [p.label, p.plan, p.group, ...(p.orders ?? [])]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
   );
   const selected = [...people.values()].filter((p) => p.selected);
   async function exportList(list: typeof matches) {
@@ -108,7 +111,7 @@ function Dashboard({ source, openTwoFactor }: { source: DirectorySource; openTwo
         <Activity data={data} />
       ) : tab === '连接与安全' ? (
         <>
-          {tasks && !tasks.readOnly && pool && !pool.readOnly && <BackendControls />}
+          <BackendControls available={!!tasks && !tasks.readOnly && !!pool && !pool.readOnly} />
           <p>工作台 · {tasks ? (tasks.readOnly ? '只读' : '已连接') : '无法连接，请检查本机服务'}</p>
           <p>
             助手扩展 ·{' '}
@@ -135,7 +138,7 @@ function Dashboard({ source, openTwoFactor }: { source: DirectorySource; openTwo
               · 费用未知，后台未提供账单金额。
             </p>
           )}
-          <QueryField title="搜索任务、账号或分组" value={query} change={search} />
+          <QueryField title="搜索任务、账号、订单编号或分组" value={query} change={search} />
           {tab === '账号关联' && (
             <>
               <div className="ci-flex">
@@ -158,6 +161,8 @@ function Dashboard({ source, openTwoFactor }: { source: DirectorySource; openTwo
                   {p.label} · {p.group || '未分组'} ·{' '}
                   {p.inApi == null ? '归属未知' : p.inApi ? 'API 内' : '非 API 内'} · 关联{' '}
                   {rows.filter((r) => r.account === p.key).length} 条任务
+                  {!!p.orders?.length &&
+                    ` · 已关联订单 ${p.orders.map((id) => '***' + id.slice(-3)).join('、')}`}
                 </p>
               ))}
             </>

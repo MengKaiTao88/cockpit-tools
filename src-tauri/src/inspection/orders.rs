@@ -1,5 +1,5 @@
 use super::*;
-use crate::modules::codex_account;
+use crate::modules::{codex_account, secure_account_storage as storage};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -69,8 +69,11 @@ fn merge(note: &str, version: &str, order: &Order) -> Result<Option<String>> {
         }
     }
     let section = lines.join("\n");
-    for prior in note.split("\n\n") {
-        let normalized = prior.replace("\r\n", "\n");
+    let normalized_note = note.replace("\r\n", "\n");
+    for normalized in normalized_note
+        .split("\n\n")
+        .map(|p| p.trim_start_matches('\n'))
+    {
         if normalized == section {
             return Ok(None);
         }
@@ -94,7 +97,7 @@ fn merge(note: &str, version: &str, order: &Order) -> Result<Option<String>> {
     } else {
         format!("{note}\n\n{section}")
     };
-    if next.len() > 32768 || next.trim() != next {
+    if next.len() > 32768 {
         return Err("invalid");
     }
     Ok(Some(next))
@@ -108,24 +111,48 @@ pub(super) fn append(key: &str, version: &str, order: &Order) -> Result<Value> {
         .find(|a| digest(&a.id) == key)
         .ok_or("changed")?
         .id;
+    if !(1..=180).contains(&id.len())
+        || !id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+    {
+        return Err("invalid");
+    }
+    let root = crate::modules::account::get_data_dir().map_err(|_| "changed")?;
+    let path = root.join("codex_accounts").join(format!("{id}.json"));
+    let vault = storage::local_vault_key_path(&root);
+    let original: Value =
+        storage::read_account_file_readonly(&path, &vault).map_err(|_| "changed")?;
     let account = codex_account::load_account(id).ok_or("changed")?;
-    if account.id != *id || account.is_api_key_auth() || account.is_web_session_auth() {
+    if account.id != *id
+        || original["id"].as_str() != Some(id.as_str())
+        || account.official_registration_id.is_some()
+        || account.authorization_status.as_deref() == Some("pending")
+        || account.is_api_key_auth()
+        || account.is_web_session_auth()
+    {
         return Err("invalid");
     }
     let note = account.account_note.as_deref().unwrap_or_default();
+    if original["account_note"].as_str() != account.account_note.as_deref() {
+        return Err("changed");
+    }
     let Some(next) = merge(note, version, order)? else {
-        return Ok(json!({"result":"existing","version":digest(note)}));
+        return Ok(json!({"result":"existing","version":version}));
     };
-    let saved = codex_account::update_account_note(
-        id,
-        codex_account::CodexAccountNoteUpdate {
-            note: Some(next.clone()),
-            ..Default::default()
-        },
-        None,
-    )
-    .map_err(|_| "unknown")?;
-    if saved.account_note.as_ref() != Some(&next) {
+    // Compare the entire durable record inside the official file lock. Keep unknown fields intact.
+    let mut updated = original.clone();
+    updated["account_note"] = json!(next);
+    storage::write_account_with_switch_time_check(&path, "codex", &updated, |previous| {
+        if previous == Some(&original) {
+            Ok(())
+        } else {
+            Err("changed".to_string())
+        }
+    })
+    .map_err(|e| if e == "changed" { "changed" } else { "unknown" })?;
+    let saved: Value = storage::read_account_file_readonly(&path, &vault).map_err(|_| "unknown")?;
+    if saved["account_note"].as_str() != Some(next.as_str()) {
         return Err("unknown");
     }
     Ok(json!({"result":"saved","version":digest(&next)}))
@@ -144,6 +171,10 @@ mod tests {
             "第一行\n第二行\n\n【订单信息】\n订单编号：demo-01\n店铺：测试"
         );
         assert_eq!(merge(&next, &digest(old), &order), Ok(None));
+        let spaced = "  手写\r\n\r\n";
+        let result = merge(spaced, &digest(spaced), &order).unwrap().unwrap();
+        assert!(result.starts_with(spaced));
+        assert_eq!(merge(&result, &digest(spaced), &order), Ok(None));
         assert_eq!(merge("不同", &digest(old), &order), Err("changed"));
     }
 }

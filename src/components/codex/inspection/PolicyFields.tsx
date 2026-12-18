@@ -21,7 +21,7 @@ export function PolicyFields({ ext, policy, change, settings, bank }: {
   ext: Extension; policy: Policy; change: (p: Policy) => void; settings: Settings; bank: string;
 }) {
   const drawing = policy.mode !== 'objective';
-  const single = policy.benchmark && policy.benchmark !== mixed;
+  const single = (policy.benchmark && policy.benchmark !== mixed) || (bank === 'custom' && settings.customCount <= 1);
   const canAct = !single && (policy.mode === 'objective' || (policy.mode === 'both' && policy.vision));
   const update = (patch: Partial<Policy>) => change({ ...policy, ...patch });
   return <>

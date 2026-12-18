@@ -164,7 +164,7 @@ window.__TAURI_INTERNALS__ = {
     if (q.kind === 'appendOrder') {
       orders.push(q);
       if (q.order.id === 'ERR-2') throw 'changed';
-      return { result: orders.length === 1 ? 'saved' : 'existing' };
+      return { version: 'a'.repeat(64), result: orders.length === 1 ? 'saved' : 'existing' };
     }
     if (q.kind === 'transfers')
       return { rows: [{ job: 'other', account: pool.auth.records[0].id, status: 'imported' }] };
@@ -249,6 +249,8 @@ window.__TAURI_INTERNALS__ = {
 };
 function Fixture() {
   const [view, change] = useState('overview');
+  const [adding, modal] = useState('');
+  const [directory, updateDirectory] = useState(accounts);
   const overview = useInspectionOverview(accounts, view === 'overview');
   const visible = inspectedAccounts(
     {
@@ -276,6 +278,19 @@ function Fixture() {
   );
   return (
     <div className="codex-accounts-page">
+      {adding && (
+        <>
+          <button onClick={() => modal('')}>结束模拟授权</button>
+          <button
+            onClick={() => {
+              updateDirectory([...accounts, { id: 'new', email: 'new@example.invalid', name: '新账号' }]);
+              modal('ok');
+            }}
+          >
+            模拟授权成功
+          </button>
+        </>
+      )}
       <CodexOverviewTabsHeader
         tabs={layout.order}
         tabPlacement={layout.placement}
@@ -304,7 +319,10 @@ function Fixture() {
       {['quality', 'auth', 'jobs'].includes(view) && (
         <InspectionWorkspace
           view={view}
-          accounts={accounts}
+          adding={!!adding}
+          oauthAdded={adding === 'ok'}
+          addAccount={() => modal('open')}
+          accounts={directory}
           apiIds={apiIds}
           authorize={() => {}}
           selected={selected}
@@ -1004,10 +1022,12 @@ async function exercise() {
       .dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     await wait();
   };
-  await pasteOrder('sample@example.invalid\nother@example.invalid');
+  await pasteOrder('bad-row\nother@example.invalid');
+  await click('纠正本行');
+  await pasteOrder('sample@example.invalid');
   check(has('2 条') && !orders.length, 'email-only preview without writes');
   await pasteOrder(
-    '订单编号：ABC-1\n店铺名称：模拟商店\n联系邮箱：other@example.invalid\n下单时间：2026-01-01 09:25\n卡密信息：CANARY_EXTRA\n订单编号：ERR-2\n店铺名称：模拟商店',
+    '订单编号：ABC-1\n店铺名称：模拟商店\n联系邮箱：other@example.invalid\n下单时间：2026-01-01 09:25\n卡密信息：CANARY_EXTRA\n店铺：CANARY_PRIVATE\n订单编号：ERR-2\n店铺名称：模拟商店',
   );
   check(has('待关联') && !has('CANARY_EXTRA') && !orders.length, 'contact is not account and card discarded');
   for (const box of document.querySelectorAll('select[aria-label="关联账号"]')) {
@@ -1024,6 +1044,26 @@ async function exercise() {
       has('已追加') &&
       has('备注已变更'),
     'confirmed order and conflict',
+  );
+  await click('关闭抽屉');
+  await click('多账号与订单');
+  check(
+    has('尚未核实备注') && !JSON.stringify(localStorage).includes('ERR-2'),
+    'restart reconciliation uses only opaque ids',
+  );
+  await pasteOrder('订单编号：NEW-3\n账号邮箱：new@example.invalid');
+  await click('核对完整内容');
+  await click('确认本行，官方添加成功后追加备注');
+  await click('结束模拟授权');
+  check(orders.length === 2 && has('待关联'), 'OAuth cancellation does not append');
+  await click('核对完整内容');
+  await click('确认本行，官方添加成功后追加备注');
+  await click('模拟授权成功');
+  await click('结束模拟授权');
+  await wait();
+  check(
+    orders.length === 3 && orders[2].account === (await accountKey('new')) && orders[2].order.id === 'NEW-3',
+    'only append the confirmed new account',
   );
   await click('关闭抽屉');
   pool.quality.inspection.plan = {

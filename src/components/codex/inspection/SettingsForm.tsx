@@ -27,7 +27,7 @@ export function SettingsForm({
   const s = original.settings;
   const [ext] = useState(quality.inspection);
   const available = nativeIds.filter((id) => ext?.benchmarks?.includes(id));
-  const [policy, setPolicy] = useState(() => {
+  const [draftPolicy, setPolicy] = useState(() => {
     if (
       ext &&
       !ext.initialized &&
@@ -40,7 +40,6 @@ export function SettingsForm({
       return { ...ext.policy, benchmark: mixed, isolate: false, restore: false };
     return ext?.policy;
   });
-  const unavailable = !!policy?.benchmark && !available.includes(policy.benchmark);
   const stale =
     ext?.version !== quality.inspection?.version ||
     quality.enabled !== original.enabled ||
@@ -60,6 +59,11 @@ export function SettingsForm({
   const preview =
     review && review.plan === plan && review.interval === edit.intervalMinutes ? review.value : undefined;
   const customCount = plan ? plan.questions.filter((q) => q.enabled).length : s.customCount;
+  const policy =
+    draftPolicy && edit.bankMode === 'custom' && customCount <= 1
+      ? { ...draftPolicy, isolate: false, restore: false }
+      : draftPolicy;
+  const unavailable = !!policy?.benchmark && !available.includes(policy.benchmark);
   const incomplete = !!plan && (!preview || (edit.bankMode !== 'builtin' && !customCount));
   const [enabled, setEnabled] = useState(toggle ? !original.enabled : original.enabled);
   const mustConfirm = !!ext || enabled;
@@ -70,8 +74,17 @@ export function SettingsForm({
     setEdit({ ...edit, ...patch });
     setConfirmed(false);
   };
+  const legacyRisk = !ext && enabled && edit.bankMode === 'custom' && customCount <= 1 && s.actionEnabled;
+  const blocked =
+    legacyRisk ||
+    saving ||
+    incomplete ||
+    stale ||
+    unavailable ||
+    quality.running ||
+    (mustConfirm && !confirmed);
   const save = async () => {
-    if (saving || incomplete || stale || unavailable || (mustConfirm && !confirmed)) return;
+    if (blocked) return;
     setSaving(true);
     try {
       if (ext && policy) {
@@ -202,6 +215,8 @@ export function SettingsForm({
           interval={edit.intervalMinutes}
           plan={plan}
           update={(value) => {
+            if (policy && edit.bankMode === 'custom' && value.questions.filter((q) => q.enabled).length <= 1)
+              setPolicy({ ...policy, isolate: false, restore: false });
             setPlan(value);
             setConfirmed(false);
           }}
@@ -236,6 +251,7 @@ export function SettingsForm({
           }}
         />
       )}
+      {legacyRisk && <span role="alert">旧助手开启了自动处置，单题仅供观察。请切换组合题或更新助手。</span>}
       {stale && <span role="alert">后台设置或范围已变更，请关闭设置后重新核对。</span>}
       {mustConfirm && (
         <>
@@ -261,12 +277,7 @@ export function SettingsForm({
       )}
       {error && <span role="alert">{error}</span>}
       <div>
-        <button
-          className="btn btn-primary"
-          disabled={
-            saving || incomplete || stale || unavailable || quality.running || (mustConfirm && !confirmed)
-          }
-        >
+        <button className="btn btn-primary" disabled={blocked}>
           {saving ? '保存中…' : quality.running ? '请等待当前轮次完成' : labelText('save', '保存设置')}
         </button>
       </div>

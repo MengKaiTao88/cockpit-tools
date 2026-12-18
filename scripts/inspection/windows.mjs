@@ -48,10 +48,39 @@ async function get(port, path, headers = {}) {
 async function snapshot() {
   const [a, b] = await Promise.all([get(4401, 'bootstrap'), get(4399, 'bootstrap')]);
   const status = await get(4401, 'status', { 'x-assistant-token': a.token });
-  const web = await get(4399, 'jobs?page=1', { 'x-console-token': b.token });
-  if (!Array.isArray(web.jobs) || web.pagination?.page !== 1 || web.pagination.total !== status.jobs?.length)
-    throw Error('stale');
-  return { ...status, jobs: [...status.jobs, ...web.jobs] };
+  const jobs = await readJobs(
+    (page) => get(4399, 'jobs?page=' + page, { 'x-console-token': b.token }),
+    status.jobs,
+  );
+  return { ...status, jobs: [...status.jobs, ...jobs] };
+}
+export async function readJobs(fetchPage, expected) {
+  if (!Array.isArray(expected)) throw Error('stale');
+  const ids = new Set(expected.map((job) => job.id));
+  if (ids.size !== expected.length || ids.has(undefined)) throw Error('stale');
+  const jobs = [];
+  let pages;
+  for (let page = 1; page <= (pages ?? 1); page++) {
+    const web = await fetchPage(page);
+    const p = web.pagination;
+    if (
+      !Array.isArray(web.jobs) ||
+      p?.page !== page ||
+      p.total !== expected.length ||
+      !Number.isInteger(p.totalPages) ||
+      p.totalPages < 0 ||
+      p.totalPages > 1000 ||
+      (page > 1 && p.totalPages !== pages)
+    )
+      throw Error('stale');
+    pages = p.totalPages;
+    for (const job of web.jobs) {
+      if (!ids.delete(job.id)) throw Error('stale');
+      jobs.push(job);
+    }
+  }
+  if (ids.size) throw Error('stale');
+  return jobs;
 }
 function protect(key) {
   return new Promise((resolve, reject) => {
@@ -165,21 +194,29 @@ async function launch(action) {
     }
   } else await access(startup);
   const original = [join(root, 'ecosystem.config.cjs'), join(addon, 'ecosystem.config.cjs')];
+  const argsFor = (which) => [
+    'start',
+    join(which, 'host.mjs'),
+    '--name',
+    current,
+    '--interpreter',
+    process.execPath,
+    '--shutdown-with-message',
+    '--kill-timeout',
+    '30000',
+  ];
   const start = async (which) => {
+    const live = await processes();
+    const has = (name) => live.some((p) => p.name === name);
     if (which === 'original') {
-      for (const config of original) await pm('startOrRestart', config, '--update-env');
-    } else
-      await pm(
-        'start',
-        join(which, 'host.mjs'),
-        '--name',
-        current,
-        '--interpreter',
-        process.execPath,
-        '--shutdown-with-message',
-        '--kill-timeout',
-        '30000',
-      );
+      if (has(current)) throw Error('mixed mode');
+      for (const [i, config] of original.entries()) {
+        if (!has(names[i])) await pm('startOrRestart', config, '--update-env');
+      }
+    } else {
+      if (names.some(has)) throw Error('mixed mode');
+      if (!has(current)) await pm(...argsFor(which));
+    }
   };
   const stop = async (which) => {
     const live = JSON.parse(await pm('jlist'));
@@ -208,18 +245,7 @@ async function launch(action) {
         'const {execFileSync}=require("node:child_process");process.env.PM2_HOME=' +
         JSON.stringify(env.PM2_HOME) +
         ';execFileSync(process.execPath,' +
-        JSON.stringify([
-          script,
-          'start',
-          join(which, 'host.mjs'),
-          '--name',
-          current,
-          '--interpreter',
-          process.execPath,
-          '--shutdown-with-message',
-          '--kill-timeout',
-          '30000',
-        ]) +
+        JSON.stringify([script, ...argsFor(which)]) +
         ',{windowsHide:true,stdio:"ignore"});';
       await writeFile(join(state, 'start.cjs.tmp'), bootstrap);
       await rename(join(state, 'start.cjs.tmp'), join(state, 'start.cjs'));

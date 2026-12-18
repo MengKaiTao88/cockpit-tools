@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { transition, backup, verifyBackup } from './transition.mjs';
+import { transition, backup, verifyBackup, restoreIsolated } from './transition.mjs';
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'mock-switch-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -85,4 +85,33 @@ test('failed health check restores previous service before reporting failure', a
   system.healthy = async (name) => name === 'original';
   await assert.rejects(transition(system, 'v2'));
   assert.deepEqual(events, ['stop original', 'start v2', 'stop v2', 'start original', 'login original']);
+});
+
+test('a partial stop brings the previous executor back before releasing the lock', async (t) => {
+  const { system, events } = await fixture(t);
+  const stop = system.stop;
+  system.stop = async (which) => {
+    await stop(which);
+    throw Error('partial');
+  };
+  await assert.rejects(transition(system, 'v2'), /partial/);
+  assert.deepEqual(events, ['stop original', 'start original', 'login original']);
+  system.stop = stop;
+  await transition(system, 'v2');
+});
+
+test('authenticated restore creates a new isolated copy without overwriting later records', async (t) => {
+  const { system } = await fixture(t);
+  const target = join(system.stores[1], 'nested');
+  await mkdir(target);
+  await writeFile(join(target, 'large.bin'), Buffer.alloc(160000, 49));
+  await writeFile(join(target, 'empty'), '');
+  const file = await backup(system);
+  await writeFile(join(target, 'large.bin'), 'new');
+  const restored = await restoreIsolated(file, system.key, system.root, 2);
+  assert.deepEqual(await readFile(join(restored, '1', 'nested', 'large.bin')), Buffer.alloc(160000, 49));
+  assert.equal((await readFile(join(restored, '1', 'nested', 'empty'))).length, 0);
+  assert.equal(await readFile(join(target, 'large.bin'), 'utf8'), 'new');
+  await assert.rejects(restoreIsolated(file, randomBytes(32), system.root, 2));
+  await assert.rejects(restoreIsolated(file, system.key, system.root, 1));
 });

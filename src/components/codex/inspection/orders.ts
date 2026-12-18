@@ -51,7 +51,7 @@ export function parseOrders(text: string): PreviewRow[] {
       privateSection = true;
       continue;
     }
-    if (privateSection && !key) continue;
+    if (privateSection) continue;
     const value = field ? field[2] : line;
     if (key) {
       order ??= { id: '' };
@@ -73,7 +73,7 @@ export function parseOrders(text: string): PreviewRow[] {
     } else if (!order || field) out.push({ error: '无法识别此行，已忽略原文' });
   }
   finish();
-  return out.length > 200 ? [{ error: '超过 200 条，请分批处理' }] : out;
+  return out.length > 200 ? [...out.slice(0, 200), { error: '已保留前 200 条，剩余请分批处理' }] : out;
 }
 export function orderText(o: Order, masked = false) {
   return [
@@ -87,4 +87,14 @@ export function orderText(o: Order, masked = false) {
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export function confirmedOrders(note: string) {
+  return note
+    .replace(/\r\n/g, '\n')
+    .split('\n\n')
+    .flatMap((section) => {
+      const match = section.match(/^\n*【订单信息】\n订单编号：([A-Za-z0-9_-]{3,100})(?:\n|$)/);
+      return match ? [match[1]] : [];
+    });
 }

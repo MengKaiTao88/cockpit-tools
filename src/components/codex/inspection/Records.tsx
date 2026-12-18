@@ -246,7 +246,7 @@ export function QualityDetail({
       </div>
       {latest ? <Evidence id={row.id} history={history} /> : <p>本次没有对应证据，请查看历史记录。</p>}
       <section>
-        <strong>近期客观题记录 · 助手规则判分</strong>
+        <strong>近期客观题记录 · 逐题判分</strong>
         {!history.length && <p>暂无记录</p>}
         {history.map((round, i) => (
           <p key={i}>
@@ -262,6 +262,19 @@ export function QualityDetail({
                 {' · '}
                 {round.mode === 'drawing' ? '静态绘图' : questionLabel(round.benchmark || round.bank || '')} ·
                 基线 {round.basis.slice(0, 8)}
+                {round.bankVersion && ' · 题库版本 ' + round.bankVersion.slice(0, 12)}
+                {round.questions?.map((q, n) => (
+                  <span key={n}>
+                    <br />
+                    {q.benchmark ? questionLabel(q.benchmark) : '第 ' + (n + 1) + ' 题'}{' '}
+                    {q.questionRef?.slice(0, 8)} ·{' '}
+                    {q.reason === 'correct'
+                      ? '正确'
+                      : q.reason === 'wrong_answer'
+                        ? '错误'
+                        : (reasons[q.reason] ?? q.reason ?? '未判分')}
+                  </span>
+                ))}
                 {round.visual && ' · 视觉 ' + score(round.visual)}
                 {round.action === 'isolate' ? ' · 已隔离' : round.action === 'restore' ? ' · 已恢复' : ''}
                 {round.basis !== history[0].basis && ' · 条件不同，不累计'}

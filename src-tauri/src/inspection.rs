@@ -244,7 +244,13 @@ const EFFORT: &str = "low medium high xhigh max";
 const BANK: &str = "builtin combined custom";
 const REASONS: &str = "correct wrong_answer format_error matcher_error request_failed invalid_answer auth_required quota access_denied upstream_error network_error timeout incomplete cancelled model_mismatch model_capacity rate_limit stale_result manual_pause manual_removed policy_changed no_objective account_unavailable unsupported_account unsupported_storage unsupported_pool_proxy";
 fn round(v: &Value) -> Value {
-    json!({"runId":projection::uuid(&v["runId"]),"parent":projection::uuid(&v["parent"]),
+    let questions:Vec<_> = v["questions"].as_array().into_iter().flatten().take(23).map(|q| json!({
+        "benchmark":q["benchmark"].as_str().filter(|id| benchmark(id)),
+        "questionRef":projection::digest(&q["questionRef"]),
+        "reason":code(&q["reason"],REASONS),"result":code(&q["result"],"passed failed ungraded")
+    })).collect();
+    json!({"questions":questions,"bankVersion":projection::digest(&v["bankVersion"]),
+        "runId":projection::uuid(&v["runId"]),"parent":projection::uuid(&v["parent"]),
         "basis":projection::digest(&v["basis"]),"trigger":code(&v["trigger"],"scheduled manual retest"),
         "benchmark":v["benchmark"].as_str().filter(|id| benchmark(id)),
         "bank":code(&v["bank"],BANK),"mode":code(&v["mode"],"objective both drawing"),
@@ -534,6 +540,10 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                         settings["customCount"]=json!(draft["questions"].as_array().ok_or("invalid")?.iter().filter(|q|q["enabled"]==true).count());
                         settings["scheduleType"]=draft["scheduleType"].clone();
                     }
+                    if edit.bank_mode == "custom" && (policy.isolate || policy.restore)
+                        && next["quality"]["settings"]["customCount"].as_u64().unwrap_or(0) <= 1 {
+                        return Err("invalid");
+                    }
                     save_body(&next, &next["quality"]["settings"], &edit, enabled, true)?;
                     let mut body=json!({"type":"configure","settings":edit,"enabled":enabled,"version":version,"confirmed":true,"policy":policy});
                     if let Some(draft)=plan{body["plan"]=draft;}
@@ -613,6 +623,10 @@ async fn execute(query: Query, origin: &str) -> Result<Value> {
                 || original["enabled"] != view["quality"]["enabled"]
             {
                 return Err("changed");
+            }
+            if enabled && edit.bank_mode=="custom" && original["settings"]["actionEnabled"]==true
+                && original["settings"]["customCount"].as_u64().unwrap_or(0)<=1 {
+                return Err("invalid");
             }
             let body = save_body(&view, &original["settings"], &edit, enabled, confirmed)?;
             let response = read(
