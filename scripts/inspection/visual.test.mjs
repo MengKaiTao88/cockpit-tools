@@ -67,6 +67,7 @@ test('configured vision uses the chosen protocol and never forwards account meta
     assert.doesNotMatch(request.body, /PRIVATE_FIXTURE/);
     return Response.json({
       status: 'completed',
+      usage: { total_tokens: 123 },
       output: [
         {
           content: [
@@ -74,6 +75,7 @@ test('configured vision uses the chosen protocol and never forwards account meta
               type: 'output_text',
               text: JSON.stringify({
                 round: runId,
+                tokens: 99999,
                 subject: 3,
                 bicycle: 3,
                 posture: 2,
@@ -87,7 +89,10 @@ test('configured vision uses the chosen protocol and never forwards account meta
     });
   });
   assert.equal(provider.label, 'example.invalid / vision-demo');
-  assert.equal((await assess(drawing, { runId, score: provider.score, account: 'PRIVATE_FIXTURE' })).score, 10);
+  const scored = await assess(drawing, { runId, score: provider.score, account: 'PRIVATE_FIXTURE' });
+  assert.equal(scored.score, 10);
+  assert.equal(scored.tokens, 123);
+  assert.ok(scored.durationMs >= 0);
   assert.equal(visionProvider({ ...config, url: 'https://user:pass@example.invalid/v1/responses' }), null);
   assert.equal(visionProvider({ ...config, url: 'https://example.invalid/v1/responses?token=secret' }), null);
 });

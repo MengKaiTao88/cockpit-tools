@@ -549,6 +549,7 @@ async function exercise() {
   await wait();
   check(find('保存设置').disabled && has('消耗模型额度'), 'cost consent');
   await click('关闭抽屉');
+  await click('放弃修改');
   await click('掉线恢复');
   await click('API 成员 (1)');
   check(has('按账号 ID') && has('上次检查 10 个成员'), 'separate API directory and checked count');
@@ -814,6 +815,8 @@ async function exercise() {
   };
   record.canCheck = true;
   round.runId = 'round1';
+  round.tokens = 56;
+  round.probeMs = 2300;
   round.basis = 'demo';
   round.visual = {
     reason: 'scored',
@@ -821,11 +824,14 @@ async function exercise() {
     parts: [3, 1, 1, 2],
     findings: ['wheel_missing'],
     source: 'mock.invalid / sample',
+    durationMs: 1230,
+    tokens: 123,
   };
   pool.auth.records[0].ticket = 'test';
 
   await click('智力巡检');
   check(has('60 分钟') && has('低分先复测') && find('立即测试全部有额度账号'), 'plan at a glance');
+  check(has('56 Token') && has('123 Token') && has('2.3 秒') && has('1.2 秒'), 'separate probe and judge metrics');
   await click('保存配置');
   check(has('2 个账号') && has('8 次检测') && has('2 次视觉评分') && find('保存设置').disabled, 'estimate');
   await click('关闭抽屉');
@@ -925,7 +931,26 @@ async function exercise() {
   bank.dispatchEvent(new Event('change', { bubbles: true }));
   await wait();
   check(has('8 次检测') && !has('单题仅供观察'), 'restore rotation');
+  const modePicker = () => document.querySelector('.inspection-settings option[value="drawing"]').parentElement;
+  const consent = () => [...document.querySelectorAll('.inspection-settings input[type=checkbox]')].at(-1);
+  await pickModel('检测模型预设');
+  modePicker().value = 'drawing';
+  modePicker().dispatchEvent(new Event('change', { bubbles: true }));
+  await wait();
+  consent().click();
+  await wait();
   await click('关闭抽屉');
+  await click('测试视觉裁判连通性');
+  await click('关闭抽屉');
+  pool.quality.inspection.version = 'v3';
+  pool.quality.inspection.provider = 'mock.invalid / second';
+  await click('账号总览');
+  await click('智力巡检');
+  await click('保存配置');
+  check(modePicker().value === 'drawing' && document.querySelector('.inspection-settings input').value === 'demo-vision'
+    && !consent().checked && !configurations.length, 'remember selections but never consent across drawers and tabs');
+  await click('关闭抽屉');
+  await click('放弃修改');
   pool.quality.inspection.initialized = true;
   await click('刷新');
   await click('清空记录');
@@ -933,6 +958,15 @@ async function exercise() {
   check(has('恢复显示') && !has('缺少车轮'), 'cleared card is local');
   await click('恢复显示');
   check(has('缺少车轮'), 'previous evidence restored');
+  record.checking = true;
+  record.checkStartedAt = Date.now() - 5000;
+  await click('刷新');
+  check(has('开始 · 已用'), 'live check elapsed');
+  await click('立即测试全部有额度账号');
+  check(has('本次跳过 1 个 API 成员') && has('正在检测'), 'show omitted member before submission');
+  await click('取消');
+  record.checking = false;
+  await click('刷新');
   await click('立即测试全部有额度账号');
   check(
     has('2 个账号') && has('8 次检测') && has('mock.invalid') && writes === 2,
@@ -1080,8 +1114,9 @@ async function exercise() {
   await click('保存配置');
   await click('编辑计划和自定义题');
   check(find('保存设置').disabled && has('UTC'), 'schedule requires preview');
+  check(consent().disabled && has('请先点击「预览下次执行」'), 'explain disabled confirmation');
   await click('预览下次执行');
-  check(has('预计范围 1 个账号'), 'schedule preview');
+  check(has('预计范围 1 个账号') && !consent().disabled, 'schedule preview');
   await click('新增自定义题');
   check(
     !has('预计范围 1 个账号') && document.querySelector('[aria-label="参考答案"]'),

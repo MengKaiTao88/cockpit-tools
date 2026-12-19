@@ -95,6 +95,7 @@ pub(super) fn visual(v: &Value) -> Value {
     }
     let mut safe = json!({"reason":code(&v["reason"],"missing_image unsafe_image vision_off invalid_score vision_error timeout auth_required quota rate_limit network_error incomplete model_capacity upstream_error"),
         "source":source(&v["source"]), "at":time(&v["at"]), "hasImage":v["hasImage"]==true,
+        "tokens":metric(&v["tokens"]), "durationMs":metric(&v["durationMs"]),
         "rubric":code(&v["rubric"],"pelican-static-v1")});
     if v["reason"] != "scored" {
         return safe;

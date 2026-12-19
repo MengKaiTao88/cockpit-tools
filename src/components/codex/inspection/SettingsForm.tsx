@@ -1,5 +1,5 @@
 import { PlanEditor } from './PlanEditor';
-import type { Plan, PlanPreview } from './inspection';
+import type { Plan, PlanPreview, Policy } from './inspection';
 import { mixed, nativeIds, questionLabel } from './benchmarks';
 import { ModelPicker, type Presets } from './ModelPicker';
 import { labelText } from './labels';
@@ -9,17 +9,23 @@ import { PolicyFields } from './PolicyFields';
 import type { Pool } from './inspection';
 
 export type Draft = Pick<Pool['quality']['settings'], 'model' | 'effort' | 'intervalMinutes' | 'concurrency'>;
+export type Selections = {
+  edit: Draft & { bankMode: string };
+  policy?: Policy;
+};
 export function SettingsForm({
   quality,
   presets,
   done,
   draft,
+  remember,
   toggle = false,
 }: {
   presets: Presets;
   quality: Pool['quality'];
   done: () => void;
-  draft?: Draft;
+  draft?: Selections;
+  remember: (next: Selections) => void;
   toggle?: boolean;
 }) {
   // Freeze the snapshot used to open this form. An external edit must be reloaded explicitly.
@@ -28,6 +34,7 @@ export function SettingsForm({
   const [ext] = useState(quality.inspection);
   const available = nativeIds.filter((id) => ext?.benchmarks?.includes(id));
   const [draftPolicy, setPolicy] = useState(() => {
+    if (draft?.policy && ext) return draft.policy;
     if (
       ext &&
       !ext.initialized &&
@@ -52,7 +59,7 @@ export function SettingsForm({
     bankMode: s.bankMode,
     intervalMinutes: s.intervalMinutes,
     concurrency: s.concurrency,
-    ...draft,
+    ...draft?.edit,
   });
   const [plan, setPlan] = useState<Plan>();
   const [review, setReview] = useState<{ value: PlanPreview; plan: Plan; interval: number }>();
@@ -70,8 +77,11 @@ export function SettingsForm({
   const [confirmed, setConfirmed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const change = (patch: Partial<typeof edit>) => {
-    setEdit({ ...edit, ...patch });
+  const change = (patch: Partial<typeof edit>, next = policy) => {
+    const updated = { ...edit, ...patch };
+    setEdit(updated);
+    setPolicy(next);
+    remember({ edit: updated, policy: next });
     setConfirmed(false);
   };
   const legacyRisk = !ext && enabled && edit.bankMode === 'custom' && customCount <= 1 && s.actionEnabled;
@@ -138,8 +148,8 @@ export function SettingsForm({
               onChange={(e) => {
                 const id = e.target.value;
                 const benchmark = available.includes(id) ? id : undefined;
-                change({ bankMode: benchmark ? 'builtin' : id });
-                if (policy) setPolicy({ ...policy, benchmark, isolate: false, restore: false });
+                change({ bankMode: benchmark ? 'builtin' : id },
+                  policy && { ...policy, benchmark, isolate: false, restore: false });
               }}
             >
               {unavailable && (
@@ -216,7 +226,7 @@ export function SettingsForm({
           plan={plan}
           update={(value) => {
             if (policy && edit.bankMode === 'custom' && value.questions.filter((q) => q.enabled).length <= 1)
-              setPolicy({ ...policy, isolate: false, restore: false });
+              change({}, { ...policy, isolate: false, restore: false });
             setPlan(value);
             setConfirmed(false);
           }}
@@ -245,14 +255,14 @@ export function SettingsForm({
           policy={policy}
           settings={{ ...s, customCount }}
           bank={edit.bankMode}
-          change={(value) => {
-            setPolicy(value);
-            setConfirmed(false);
-          }}
+          change={(value) => change({}, value)}
         />
       )}
       {legacyRisk && <span role="alert">旧助手开启了自动处置，单题仅供观察。请切换组合题或更新助手。</span>}
       {stale && <span role="alert">后台设置或范围已变更，请关闭设置后重新核对。</span>}
+      {incomplete && <p role="status">{!preview
+        ? '请先点击「预览下次执行」，核对范围后即可勾选。预览不会发起测试。'
+        : '请启用至少一道自定义题，或切换到内置题库。'}</p>}
       {mustConfirm && (
         <>
           {!ext && (

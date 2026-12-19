@@ -2,7 +2,7 @@ import { questionLabel } from './benchmarks';
 import { labelText } from './labels';
 import { useState } from 'react';
 import { conclusion, currentRound, qualitySummary, type Pool } from './inspection';
-import { Evidence, score } from './Evidence';
+import { Evidence, score, RunMetrics } from './Evidence';
 import { ConfirmAction } from './ConfirmAction';
 import { estimate } from './PolicyFields';
 import { Drawings } from './Drawings';
@@ -246,11 +246,13 @@ export function QualityDetail({
       </div>
       {latest ? <Evidence id={row.id} history={history} /> : <p>本次没有对应证据，请查看历史记录。</p>}
       <section>
-        <strong>近期客观题记录 · 逐题判分</strong>
+        <strong>近期巡检记录 · 逐题判分</strong>
+        <p>请求模型来自本轮检测配置。当前 CLI 未提供可独立核对的服务端模型标识。</p>
         {!history.length && <p>暂无记录</p>}
         {history.map((round, i) => (
           <p key={i}>
-            {time(round.at)} · {round.model} / {round.effort} · {conclusion(round)}
+            {time(round.at)} · {conclusion(round)}
+            <RunMetrics round={round} />
             {round.basis && (
               <>
                 {' '}

@@ -2,6 +2,22 @@ use super::*;
 
 const ID: &str = "00000000-0000-4000-8000-000000000001";
 
+#[test]
+fn projects_separate_probe_and_judge_counts_without_exposing_usage_payloads() {
+    let row = quality_record(&json!({"accountId":"sample","checking":true,"checkStartedAt":1234,
+        "history":[{"tokens":56,"probeMs":1200,"visual":{"tokens":123,"durationMs":345}},
+        {"usage":{"total_tokens":0,"private":"CANARY"},"visual":{"tokens":-1,"durationMs":"CANARY"}}]})).unwrap();
+    assert_eq!(row["checkStartedAt"], 1234);
+    let rounds = &row["history"];
+    assert_eq!(rounds[0]["tokens"], 56);
+    assert_eq!(rounds[0]["probeMs"], 1200);
+    assert_eq!(rounds[0]["visual"]["tokens"], 123);
+    assert_eq!(rounds[0]["visual"]["durationMs"], 345);
+    assert_eq!(rounds[1]["tokens"], 0);
+    assert!(rounds[1]["visual"]["tokens"].is_null());
+    assert!(!row.to_string().contains("CANARY"));
+}
+
 #[tokio::test]
 async fn reads_only_the_mock_assistant_and_rejects_redirects() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

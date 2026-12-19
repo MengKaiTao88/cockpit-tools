@@ -41,7 +41,8 @@ export function PolicyFields({ ext, policy, change, settings, bank }: {
     {drawing && <label><input type="checkbox" disabled={!ext.provider} checked={policy.vision}
       onChange={e => update({ vision: e.target.checked, isolate: false, restore: false })} />
       {ext.provider ? labelText('send', '发送本轮合成题图、轮次标识及评分要求到 {{recipient}}，可能产生费用', { recipient: ext.provider })
-        : labelText('unconfigured', '未配置视觉模型，仅生成静态图。请在助手配置评分服务。')}</label>}
+        : '未配置视觉模型。请先在主页的「视觉裁判来源」中配置。'}</label>}
+    {drawing && <small>{policy.vision ? '已开启视觉评分。' : '仅生成图片，不调用视觉裁判，不会自动评分。'}</small>}
     {single && <small>单题仅供观察，不能自动隔离或恢复账号。</small>}
     <div className="inspection-line">
       <label><input type="checkbox" checked={policy.isolate} disabled={!canAct}

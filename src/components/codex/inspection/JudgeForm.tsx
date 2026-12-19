@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { Extension, JudgeSource, Visual, Pool } from './inspection';
 import { Button } from './WorkspaceUI';
 import { request } from './service';
+import { usageText } from './Evidence';
 
 export function JudgeForm({
   ext,
@@ -42,13 +43,14 @@ export function JudgeForm({
       if (test) {
         const result = await request<Visual>(query);
         report(
-          result.reason === 'scored'
+          (result.reason === 'scored'
             ? '测试成功 · ' + result.source + ' · ' + result.score + '/10'
             : result.reason === 'unsafe_image'
               ? '测试图生成失败，请检查助手绘图组件。'
               : result.reason === 'invalid_score'
                 ? '已收到响应，评分格式不正确。'
-                : '未得到有效评分，请核对视觉能力、API 连接和模型额度。',
+                        : '未得到有效评分，请核对视觉能力、API 连接和模型额度。') +
+            (result.durationMs != null ? ' · ' + usageText(result.tokens, result.durationMs) : ''),
         );
       } else {
         const saved = await request<Pool>(query);

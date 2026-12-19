@@ -17,12 +17,15 @@ function summary(q) {
   return { ...fields(q, monitor), lastError: q.lastError ? 'error' : '' };
 }
 function qualityRow(row) {
-  return { ...fields(row,record), history: row.history.slice(-12).map(item => {
+  const count = v => Number.isSafeInteger(v) && v >= 0 ? v : undefined;
+  return { ...fields(row,record), checkStartedAt: count(row.checkStartedAt), history: row.history.slice(-12).map(item => {
     const v = item.visual;
     return { ...fields(item,round),
+      tokens: count(item.tokens ?? item.usage?.total_tokens), probeMs: count(item.probeMs),
       questions: Array.isArray(item.questions) ? item.questions.slice(0,23).map(q=>fields(q,'benchmark questionRef reason result')) : [],
       visual: !v ? null : {
       ...fields(v,'reason source at hasImage rubric score'),
+      tokens: count(v.tokens), durationMs: count(v.durationMs),
       parts: v.parts?.filter(Number.isInteger).slice(0,4),
       findings: v.findings?.filter(f => /^[a-z_]{1,32}$/.test(f)).slice(0,8),
     }};

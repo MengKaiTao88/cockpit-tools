@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleCheck, Clock3, Folder, ImageOff, LoaderCircle, TriangleAlert, UserMinus } from 'lucide-react';
 import {
   cardHistory,
+  checkScope,
   checkTargets,
   conclusion,
   qualityState,
@@ -12,7 +13,7 @@ import {
   type Round,
   type Verdict,
 } from './inspection';
-import { evidence, Preview, score } from './Evidence';
+import { evidence, Preview, score, RunMetrics } from './Evidence';
 import { Drawer } from './Drawer';
 import { QualitySettings } from './QualitySettings';
 import { estimate } from './PolicyFields';
@@ -26,6 +27,7 @@ const tones: Record<Verdict, Tone> = {
   low: 'bad',
   missing: '',
   testing: 'blue',
+  unscored: '',
   failed: 'warn',
 };
 const names: Record<Verdict, string> = {
@@ -33,6 +35,7 @@ const names: Record<Verdict, string> = {
   low: '待复测',
   missing: '未测试',
   testing: '测试中',
+  unscored: '已出图 · 未评分',
   failed: '失败',
 };
 const filters = [
@@ -40,6 +43,7 @@ const filters = [
   ['low', '降智'],
   ['normal', '正常'],
   ['testing', '测试中'],
+  ['unscored', '未评分'],
   ['missing', '未测试'],
   ['failed', '失败'],
 ] as const;
@@ -54,25 +58,39 @@ function Badge({ status, round }: { status: Verdict; round?: Round }) {
     </Tag>
   );
 }
+function RunningTime({ start }: { start: number }) {
+  const [now, update] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => update(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <>{clock(start)} 开始 · 已用 {Math.max(0, Math.floor((now - start) / 1000))} 秒</>;
+}
 function EvidenceCard({
   id,
   round,
   prior = false,
   threshold,
   checking = false,
+  started,
+  queued,
+  skipped,
 }: {
   id: string;
   round?: Round;
   prior?: boolean;
   threshold: number;
   checking?: boolean;
+  started?: number | null;
+  queued?: boolean;
+  skipped?: string;
 }) {
   const v = round?.visual;
   const status = checking ? 'testing' : roundVerdict(round, threshold);
   const failed = status === 'failed';
   const Icon = checking ? LoaderCircle : failed ? TriangleAlert : ImageOff;
   const note =
-    round?.mode === 'objective' ? '本轮仅客观题' : checking ? '正在绘制…' : failed ? '无 SVG' : '暂无题图';
+    round?.mode === 'objective' ? '本轮仅客观题' : queued ? '等待执行' : checking ? '正在检测…' : failed ? '无 SVG' : '暂无题图';
   const elapsed =
     round?.startedAt && round.at >= round.startedAt ? Math.round((round.at - round.startedAt) / 1000) : null;
   const reason = v?.findings
@@ -82,7 +100,7 @@ function EvidenceCard({
   return (
     <div className="ci-evidence">
       <div className="ci-spread">
-        <span className="ci-mut">{prior ? '上一次' : '最近一次'}</span>
+        <span className="ci-mut">{prior ? '上一次' : skipped ? '历史结果' : '最近一次'}</span>
         <Badge status={status} round={round} />
       </div>
       {round?.runId && v?.hasImage ? (
@@ -94,9 +112,11 @@ function EvidenceCard({
         </div>
       )}
       <small title={round ? new Date(round.at).toLocaleString() : undefined}>
-        {round ? clock(round.at) : checking ? '检测中' : '—'}
+        {round ? new Date(round.at).toLocaleString() : checking && started ? <RunningTime start={started} />
+          : queued ? '排队中' : checking ? '检测中' : '—'}
         {elapsed != null ? ' · ' + elapsed + ' 秒' : ''}
       </small>
+      {round && <RunMetrics round={round} />}
       <p className={failed ? 'ci-bad' : ''}>
         {round
           ? reason || (v && v.score == null ? score(v) : conclusion(round))
@@ -150,7 +170,8 @@ export function QualityPage({
   const [progress, report] = useState('');
   const [busy, setBusy] = useState(false);
   const [hidden, hide] = useState(new Map<string, string>());
-  const [plan, planBatch] = useState<{ version?: string; targets: Member[] }>({ targets: [] });
+  const [plan, planBatch] = useState<{ version?: string; targets: Member[]; skipped: Map<string, string> }>({ targets: [], skipped: new Map() });
+  const [excluded, setExcluded] = useState(new Map<string, string>());
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(
     () => () => {
@@ -217,15 +238,24 @@ export function QualityPage({
     ['非 API 内', outside, ''],
     ['最近正常', count('normal'), 'ok'],
     ['疑似降智', count('low'), 'bad'],
-    ['绘制中', count('testing') + ' / ' + quality.settings.concurrency, 'blue'],
+    ['检测及排队', count('testing'), 'blue'],
   ];
   const quota = new Map([...people].map(([id, p]) => [id, p.hasQuota]));
+  const scope = checkScope(quality.records, quota);
   const targets =
     pool.connected && !pool.readOnly && ext?.initialized && !ext.needsReview
-      ? checkTargets(quality.records, quota)
+      ? scope.targets
       : [];
+  const skipped = new Map<string, string>();
+  const included = new Set(targets.map((r) => r.id));
+  for (const p of people.values()) {
+    if (p.inApi && !included.has(p.key))
+      skipped.set(p.key, scope.skipped.get(p.key) ?? '尚未同步巡检成员');
+  }
   const matches =
     plan.version === ext?.version &&
+    plan.skipped.size === skipped.size &&
+    [...plan.skipped].every(([id, reason]) => skipped.get(id) === reason) &&
     plan.targets.length === targets.length &&
     targets.every((r, i) => r.id === plan.targets[i].id && r.lastRunId === plan.targets[i].lastRunId);
 
@@ -233,6 +263,7 @@ export function QualityPage({
   // its version guard, never retry an ambiguous write or launch a second schedule.
   const run = async () => {
     if (!ext || !matches || !plan.targets.length || pending.current) return;
+    setExcluded(plan.skipped);
     const signal = new AbortController();
     pending.current = signal;
     open(undefined);
@@ -272,7 +303,8 @@ export function QualityPage({
           ' / ' +
           plan.targets.length +
           ' 个账号。' +
-          (sent < plan.targets.length ? '其余已停止，请核对成员和计划。' : '请以助手返回的结果为准。'),
+          (sent < plan.targets.length ? '其余已停止，请核对成员和计划。' : '请以助手返回的结果为准。') +
+          (plan.skipped.size ? ' 本批跳过 ' + plan.skipped.size + ' 个 API 成员，原因见账号卡片。' : ''),
       );
     } catch {
       report('已确认提交 ' + sent + ' 个账号，当前请求结果待核对。已停止其余请求，不会自动重试。');
@@ -293,7 +325,7 @@ export function QualityPage({
         testing={count('testing')}
         busy={busy}
         check={() => {
-          planBatch({ version: ext?.version, targets });
+          planBatch({ version: ext?.version, targets, skipped });
           open('batch');
         }}
         clear={() => open('clear')}
@@ -382,7 +414,9 @@ export function QualityPage({
                 <Clock3 />
                 {p.hasQuota === false ? '无额度跳过' : due(row, quality.enabled)}
               </span>
-              <EvidenceCard id={p.key} round={last} threshold={threshold} checking={status === 'testing'} />
+              {excluded.has(p.key) && <small className="ci-mut">上批跳过 · {excluded.get(p.key)}</small>}
+              <EvidenceCard id={p.key} round={last} threshold={threshold} checking={status === 'testing'}
+                started={row?.checkStartedAt} queued={row?.queued} skipped={excluded.get(p.key)} />
               <EvidenceCard id={p.key} round={prior} threshold={threshold} prior />
             </article>
           );
@@ -394,6 +428,12 @@ export function QualityPage({
           <p>
             本次按助手的检测范围执行，包含所有确认有额度且可检测的账号，不受当前页筛选影响。已排除额度未知、暂停、未授权和正在检查的成员。
           </p>
+          {plan.skipped.size > 0 && (
+            <section>
+              <strong>本次跳过 {plan.skipped.size} 个 API 成员</strong>
+              {[...plan.skipped].map(([id, reason]) => <div key={id}>{people.get(id)?.label} · {reason}</div>)}
+            </section>
+          )}
           {plan.targets.length && ext ? (
             <>
               <p>{plan.targets.map((t) => people.get(t.id)?.label).join('、')}</p>
@@ -406,7 +446,8 @@ export function QualityPage({
                   plan.targets.length,
                 )}
               </p>
-              {ext.policy.vision && <p>合成题图将发送至 {ext.provider}</p>}
+              {ext.policy.vision ? <p>合成题图将发送至 {ext.provider}</p>
+                : ext.policy.mode !== 'objective' && <p>本次只出图，不调用视觉裁判。如需评分，请返回「保存配置」勾选视觉评分。</p>}
               <p>逐个提交。手动检测不自动隔离。离开页面停止后续提交，不撤回已发出的请求。</p>
               {!matches && <p role="alert">检测范围或策略已变化，请关闭后重新核对。</p>}
               <Button disabled={!matches || busy} onClick={() => void run()}>

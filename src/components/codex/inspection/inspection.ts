@@ -53,6 +53,8 @@ export type Extension = {
   targets: number;
 };
 export type Visual = {
+  tokens?: number | null;
+  durationMs?: number | null;
   reason: string;
   score?: number;
   parts?: number[];
@@ -63,6 +65,8 @@ export type Visual = {
   rubric: string;
 };
 export type Round = {
+  tokens?: number | null;
+  probeMs?: number | null;
   bankVersion?: string | null;
   questions?: { benchmark?: string | null; questionRef?: string | null; reason: string; result: string }[];
   runId?: string;
@@ -132,6 +136,7 @@ export type Pool = Personal & {
       canReconcile?: boolean;
       lastRunId?: string;
       canCheck?: boolean;
+      skipReason?: string;
       passStreak?: number;
       id: string;
       phase: string;
@@ -140,6 +145,7 @@ export type Pool = Personal & {
       lastCheckedAt: number | null;
       nextDueAt: number | null;
       checking: boolean;
+      checkStartedAt?: number | null;
       queued: boolean;
       scheduled: boolean;
       history: Round[];
@@ -350,19 +356,35 @@ export function currentRound(row: Member): Round | undefined {
   return last;
 }
 
-export function checkTargets(records: Member[], quota: ReadonlyMap<string, boolean | undefined>) {
+const exclusions: Record<string, string> = {
+  authorization: '授权异常，请核对掉线恢复',
+  protected: '受保护或已暂停',
+  group: '不在巡检分组',
+  unconfirmed: '尚未确认加入巡检',
+  pending: '上次操作待核对',
+  isolated: '已隔离',
+};
+export function checkScope(records: Member[], quota: ReadonlyMap<string, boolean | undefined>) {
   const count = new Map<string, number>();
   for (const row of records) count.set(row.id, (count.get(row.id) ?? 0) + 1);
-  return records.filter(
-    (row) =>
-      row.phase === 'active' &&
-      row.canCheck &&
-      !row.checking &&
-      !row.queued &&
-      !row.canReconcile &&
-      count.get(row.id) === 1 &&
-      quota.get(row.id) === true,
-  );
+  const skipped = new Map<string, string>();
+  const targets = records.filter((row) => {
+    const reason = count.get(row.id) !== 1 ? '成员记录重复'
+      : row.checking ? '正在检测'
+      : row.queued ? '已排队'
+      : row.canReconcile ? '待人工核对'
+      : row.phase !== 'active' ? phases[row.phase] ?? '成员状态待核对'
+      : !row.canCheck ? (exclusions[row.skipReason ?? ''] ?? '不在当前可检测范围')
+      : quota.get(row.id) == null ? '额度未知'
+      : !quota.get(row.id) ? '额度不足'
+      : '';
+    if (reason) skipped.set(row.id, reason);
+    return !reason;
+  });
+  return { targets, skipped };
+}
+export function checkTargets(records: Member[], quota: ReadonlyMap<string, boolean | undefined>) {
+  return checkScope(records, quota).targets;
 }
 
 export function cardHistory(row: Member): [Round | undefined, Round | undefined] {
@@ -383,7 +405,7 @@ export function cardHistory(row: Member): [Round | undefined, Round | undefined]
   return [last, before];
 }
 
-export type Verdict = 'low' | 'normal' | 'testing' | 'missing' | 'failed';
+export type Verdict = 'low' | 'normal' | 'testing' | 'missing' | 'failed' | 'unscored';
 export function roundVerdict(round: Round | undefined, threshold: number): Verdict {
   if (!round) return 'missing';
   const visual = round.visual;
@@ -392,6 +414,7 @@ export function roundVerdict(round: Round | undefined, threshold: number): Verdi
   const passed =
     complete(round) && round.result === 'passed' && round.reason === 'correct' && !!round.passedCount;
   if (!drawing && !incorrectAnswer && !passed) return 'failed';
+  if (visual?.reason === 'vision_off' && visual.hasImage && !incorrectAnswer) return 'unscored';
   if (round.mode === 'both' || drawing || visual) {
     const value = visual?.score;
     if (

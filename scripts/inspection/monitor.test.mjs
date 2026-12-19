@@ -168,6 +168,23 @@ function assistant(saved, bank) {
   };
 }
 
+test('count all probe usage once, with no judge or invented missing counts', async () => {
+  const h = assistant();
+  await h.save({ vision: false });
+  const probe = h.monitor.adapter.probe;
+  h.monitor.adapter.probe = async (...args) => ({
+    ...await probe(...args), usage: { input_tokens: 11, output_tokens: 3, reasoning_output_tokens: 2 },
+  });
+  await h.tick();
+  assert.equal(h.row.history[0].tokens, 56);
+  assert.equal(h.row.history[0].visual.tokens, undefined);
+  assert.equal(h.row.history[0].visual.reason, 'vision_off');
+  h.monitor.adapter.probe = probe;
+  h.advance(60);
+  await h.tick();
+  assert.equal(h.row.history[1].tokens, undefined);
+});
+
 test('configured schedule binds one new image to each independent attempt, concurrent clicks coalesce', async () => {
   const h = assistant();
   await assert.rejects(h.api.command({ type: 'configure', confirmed: false }));
@@ -282,6 +299,20 @@ test('counts new members, honors protections and keeps the current baseline acro
   assert.ok(!JSON.stringify(h.snapshot()).includes('iVBOR'));
   assert.equal(await h.api.image('new', h.row.lastRunId), null);
   assert.equal(h.api.status().policy.vision, true);
+});
+
+test('the batch explains skipped members without changing membership or running a probe', async () => {
+  const h = assistant();
+  await h.save();
+  const reason = () => h.api.project({
+    qualityMonitor: { records: [{ accountId }] }, authMonitor: { records: [] },
+  }).qualityMonitor.records[0].skipReason;
+  h.auth.state.records[accountId] = { phase: 'waiting' };
+  assert.equal(reason(), 'authorization');
+  delete h.auth.state.records[accountId];
+  h.monitor.pool.allowsAutomaticMembership = () => false;
+  assert.equal(reason(), 'protected');
+  assert.deepEqual(h.events, []);
 });
 
 test('changed membership during a model call cannot supply evidence or cause a pool write', async () => {

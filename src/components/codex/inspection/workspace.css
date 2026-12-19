@@ -515,6 +515,14 @@
   width: 24px;
   height: 24px;
 }
+.inspection-panel .ci-run-metrics {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
 .ci-app .ci-evidence p {
   font-size: 12px;
   line-height: 1.6;

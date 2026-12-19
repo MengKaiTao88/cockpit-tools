@@ -68,11 +68,11 @@ export async function createJudge(root, data, env, send) {
     },
     async run(draft) {
       const candidate = await resolve(draft);
-      const { reason, score, parts, findings } = await assess(sample, {
+      const { reason, score, parts, findings, tokens, durationMs } = await assess(sample, {
         runId: randomUUID(),
         score: candidate.score,
       });
-      return { reason, score, parts, findings, source: candidate.label };
+      return { reason, score, parts, findings, tokens, durationMs, source: candidate.label };
     },
   };
 }

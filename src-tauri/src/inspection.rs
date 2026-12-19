@@ -244,6 +244,9 @@ fn model(v: &Value) -> &str {
 const EFFORT: &str = "low medium high xhigh max";
 const BANK: &str = "builtin combined custom";
 const REASONS: &str = "correct wrong_answer format_error matcher_error request_failed invalid_answer auth_required quota access_denied upstream_error network_error timeout incomplete cancelled model_mismatch model_capacity rate_limit stale_result manual_pause manual_removed policy_changed no_objective account_unavailable unsupported_account unsupported_storage unsupported_pool_proxy";
+fn metric(v: &Value) -> Option<u64> {
+    v.as_u64().filter(|n| *n <= 9_007_199_254_740_991)
+}
 fn round(v: &Value) -> Value {
     let questions:Vec<_> = v["questions"].as_array().into_iter().flatten().take(23).map(|q| json!({
         "benchmark":q["benchmark"].as_str().filter(|id| benchmark(id)),
@@ -256,6 +259,8 @@ fn round(v: &Value) -> Value {
         "benchmark":v["benchmark"].as_str().filter(|id| benchmark(id)),
         "bank":code(&v["bank"],BANK),"mode":code(&v["mode"],"objective both drawing"),
         "startedAt":time(&v["startedAt"]),"plannedAt":time(&v["plannedAt"]),
+        "tokens":metric(&v["tokens"]).or_else(|| metric(&v["usage"]["total_tokens"])),
+        "probeMs":metric(&v["probeMs"]),
         "action":code(&v["action"],"isolate restore isolate_pending restore_pending"),
         "visual":projection::visual(&v["visual"]), "at":time(&v["at"]), "model":model(&v["model"]), "effort":code(&v["effort"],EFFORT),
         "result":code(&v["result"],"passed failed ungraded"), "reason":code(&v["reason"],REASONS),
@@ -279,6 +284,8 @@ fn quality_record(row: &Value) -> Result<Value> {
         "passStreak":row["passStreak"].as_u64(),"reason":code(&row["reason"],REASONS), "failStreak":row["failStreak"].as_u64().unwrap_or_default(),
         "lastCheckedAt":time(&row["lastCheckedAt"]), "nextDueAt":time(&row["nextDueAt"]),
         "checking":row["checking"]==true, "queued":row["queued"]==true, "scheduled":row["scheduled"]==true,
+        "checkStartedAt":time(&row["checkStartedAt"]),
+        "skipReason":code(&row["skipReason"],"authorization protected group unconfirmed pending isolated unavailable"),
         "history":history.iter().rev().take(12).rev().map(round).collect::<Vec<_>>() }),
     )
 }

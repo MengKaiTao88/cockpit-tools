@@ -1,7 +1,7 @@
 // Opt-in extension of the existing monitor. The host owns queueing, clocks,
 // membership writes, backups, and the only scheduled scan.
 import { randomUUID, createHash } from 'node:crypto';
-import { assess, drawing } from './visual.mjs';
+import { assess, drawing, totalTokens } from './visual.mjs';
 
 import { recovery } from './recovery.mjs';
 import { imageStore } from './images.mjs';
@@ -73,7 +73,11 @@ async function measure(host, row, policy, runId, signal) {
   const questions = policy.benchmark
     ? host.bank.plan(policy.benchmark)
     : plan(settings, policy.mode, row, makeChallenge);
+  // Include every objective and drawing request. A partial sum is not a round total.
+  const counts = [];
+  let probeMs = 0;
   const probe = async (q) => {
+    const start = monitor.now();
     const deadline = AbortSignal.timeout(settings.questionTimeoutSeconds * 1000);
     try {
       const result = await monitor.adapter.probe(
@@ -82,10 +86,14 @@ async function measure(host, row, policy, runId, signal) {
         q,
         AbortSignal.any([signal, deadline]),
       );
+      counts.push(totalTokens(result.usage));
       if (deadline.aborted) return { kind: 'error', reason: 'timeout' };
       return result;
     } catch {
+      counts.push(undefined);
       return { kind: 'error', reason: deadline.aborted ? 'timeout' : 'network_error' };
+    } finally {
+      probeMs += Math.max(0, monitor.now() - start);
     }
   };
   const answers = [];
@@ -124,7 +132,10 @@ async function measure(host, row, policy, runId, signal) {
     : error?.reason || (completedCount !== questions.length ? 'incomplete' : null);
   const failed = settings.roundMode === 'any' ? passedCount === 0 : passedCount !== completedCount;
   const reason = invalid || (!completedCount ? 'no_objective' : failed ? 'wrong_answer' : 'correct');
+  const total = counts.reduce((sum, n) => sum + n, 0);
   return {
+    ...(counts.length && Number.isSafeInteger(total) ? { tokens: total } : {}),
+    probeMs,
     questions: answers,
     plannedCount: questions.length,
     completedCount,
@@ -611,7 +622,8 @@ export function attach(host) {
       if (stale) {
         Object.assign(result, { result: 'ungraded', reason: 'stale_result' });
         if (result.visual)
-          result.visual = { reason: 'stale_result', at: now, hasImage: result.visual.hasImage };
+          result.visual = { reason: 'stale_result', at: now, hasImage: result.visual.hasImage,
+            tokens: result.visual.tokens, durationMs: result.visual.durationMs };
       }
       Object.assign(entry, result, { at: now, durationMs: now - startedAt });
       row.lastCheckedAt = now;
@@ -796,6 +808,17 @@ export function attach(host) {
         !row.owned &&
         !row.inspection?.pending &&
         monitor.pool.connected;
+      if (!record.canCheck && valid) {
+        const id = row.accountId;
+        const authPhase = auth.state.records[id]?.phase;
+        record.skipReason = authPhase && !['recovered', 'healthy'].includes(authPhase) ? 'authorization'
+          : monitor.pool.allowsAutomaticMembership?.(id) === false ? 'protected'
+          : !monitor.inScheduleScope(id, settings().scheduleGroupId) ? 'group'
+          : !config().scope.includes(id) ? 'unconfirmed'
+          : row.inspection?.pending ? 'pending'
+          : row.owned ? 'isolated'
+          : 'unavailable';
+      }
       if (row.inspection?.pending && record.canReconcile) record.nextDueAt = null;
       record.scheduled &&=
         (!config() && !unsafeLegacyAction()) ||

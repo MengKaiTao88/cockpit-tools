@@ -33,6 +33,23 @@ export function score(visual?: Visual) {
   if (!visual) return '';
   return visual.score == null ? '未判分 · ' + (missing[visual.reason] ?? '无有效评分') : visual.score + '/10';
 }
+export function usageText(tokens?: number | null, duration?: number | null) {
+  const time = duration != null ? (duration / 1000).toFixed(1) + ' 秒 · ' : '';
+  return time + (tokens == null ? 'Token 未上报' : tokens.toLocaleString() + ' Token');
+}
+export function RunMetrics({ round }: { round: Round }) {
+  const v = round.visual;
+  const judged = v && (v.durationMs != null || v.tokens != null ||
+    ['scored', 'invalid_score', 'vision_error'].includes(v.reason));
+  return (
+    <small className="ci-run-metrics">
+      <span>请求 {round.model || '未知模型'} · {round.effort}</span>
+      <span>检测 {usageText(round.tokens, round.probeMs)}</span>
+      {judged && <span>裁判 {v.source?.split(' / ')[1]} · {usageText(v.tokens, v.durationMs)}</span>}
+      {v && !judged && <span>视觉裁判 · 未调用</span>}
+    </small>
+  );
+}
 // Each image passes through the native account/run allow-list. Bound those
 // relatively expensive reads and share them between the card and its drawer.
 type PictureRead = { account: string; runId: string; started: boolean; listeners: Set<(url: string) => void> };

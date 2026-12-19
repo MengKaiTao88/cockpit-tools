@@ -1,15 +1,18 @@
 import { useCodexPelicanStore } from '../../../stores/useCodexPelicanStore';
 import { questionLabel } from './benchmarks';
 import { ModelPicker, useInspectionPresets } from './ModelPicker';
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { Brain, ChevronDown, ChevronUp, Eye, Play, Power, RefreshCw, Square, Trash2 } from 'lucide-react';
 import type { Pool } from './inspection';
-import { SettingsForm, type Draft } from './SettingsForm';
+import { SettingsForm, type Draft, type Selections } from './SettingsForm';
 import { JudgeForm } from './JudgeForm';
 import { Drawer } from './Drawer';
 import { labelText } from './labels';
 import { Button, Header, Tag, clock, type Tone, toneClass } from './WorkspaceUI';
 
+// Session-only selections. Never cache custom prompts, credentials, scope or consent.
+type Pending = Selections & { baseline: string; version?: string };
+let pending: Pending | undefined;
 type Props = {
   pool: Pool;
   running?: boolean;
@@ -43,16 +46,25 @@ export function QualitySettings({
     intervalMinutes: s.intervalMinutes,
     concurrency: s.concurrency,
   };
-  const [draft, edit] = useState<Draft>();
+  const [draft, edit] = useState<Pending | undefined>(() => pending);
   const [expanded, expand] = useState(true);
   const [dialog, open] = useState<'save' | 'toggle' | 'judge'>();
-  const original = useRef('');
-  const version = JSON.stringify([s, ext?.version, q.enabled]);
-  const stale = draft && version !== original.current;
-  const current = draft ?? initial;
+  const baseline = JSON.stringify([s, ext?.policy, q.enabled, ext?.initialized]);
+  const stale = draft && baseline !== draft.baseline;
+  const current = draft?.edit ?? initial;
+  const selections = draft?.policy && draft.version !== ext?.version
+    ? { ...draft, policy: { ...draft.policy, vision: false, isolate: false, restore: false } }
+    : draft;
+  const remember = (value: Selections) => {
+    pending = { ...value, baseline: draft?.baseline ?? baseline, version: ext?.version };
+    edit(pending);
+  };
+  const discard = () => {
+    pending = undefined;
+    edit(undefined);
+  };
   const change = (patch: Partial<Draft>) => {
-    if (!draft) original.current = version;
-    edit({ ...current, ...patch });
+    remember({ edit: { bankMode: s.bankMode, ...current, ...patch }, policy: selections?.policy });
   };
   const writer = pool.connected && !pool.readOnly;
   const [provider, model] = ext?.provider?.split(' / ') ?? [];
@@ -96,7 +108,7 @@ export function QualitySettings({
         </Button>
       </Header>
       <p className="ci-desc">
-        使用 {s.model}（{s.effort}）逐个检查有额度的账号。
+        生效配置 · 请求 {s.model}（{s.effort}）逐个检查有额度的账号。
         {ext?.initialized ? '低分先复测，网络失败不计入降智。' : '当前沿用原助手策略。'}
         {ext?.provider && (ext.policy.vision ? ' 视觉评分已开启。' : ' 已配置裁判，巡检尚未开启视觉评分。')}
       </p>
@@ -111,7 +123,7 @@ export function QualitySettings({
               kind="primary"
               disabled={!writer || busy || !!stale}
               onClick={() =>
-                ext && (!ext.initialized || ext.needsReview || ext.scopeChanged) ? open('save') : check()
+                draft || (ext && (!ext.initialized || ext.needsReview || ext.scopeChanged)) ? open('save') : check()
               }
             >
               立即测试全部有额度账号
@@ -195,9 +207,9 @@ export function QualitySettings({
           <div className="ci-flex ci-editorfoot">
             <Button disabled={!writer || busy || !!stale} onClick={() => open('save')}>
               测试题目 ·{' '}
-              {ext?.policy.mode === 'drawing'
+              {(selections?.policy ?? ext?.policy)?.mode === 'drawing'
                 ? '静态绘图'
-                : questionLabel(ext?.policy.benchmark || s.bankMode)}
+                : questionLabel((selections?.policy ?? ext?.policy)?.benchmark || draft?.edit.bankMode || s.bankMode)}
             </Button>
             <Button kind="flat" onClick={() => useCodexPelicanStore.getState().open([])}>
               原生账号测智
@@ -214,7 +226,7 @@ export function QualitySettings({
                   测试视觉裁判连通性
                 </Button>
                 {draft && (
-                  <Button kind="flat" onClick={() => edit(undefined)}>
+                  <Button kind="flat" onClick={discard}>
                     放弃修改
                   </Button>
                 )}
@@ -226,6 +238,7 @@ export function QualitySettings({
           </div>
         </>
       )}
+      {draft && !stale && <p className="ci-notice">选择已暂存，尚未生效。请在「保存配置」中核对并保存。关闭软件后仅保留已保存的设置。</p>}
       {stale && (
         <div role="alert" className="ci-feedback">
           助手设置或成员范围已变化，请放弃修改后重新核对。
@@ -247,10 +260,11 @@ export function QualitySettings({
           <SettingsForm
             presets={presets}
             quality={q}
-            draft={draft}
+            draft={selections}
+            remember={remember}
             toggle={dialog === 'toggle'}
             done={() => {
-              edit(undefined);
+              discard();
               open(undefined);
               refresh();
             }}

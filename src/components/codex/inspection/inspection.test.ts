@@ -8,6 +8,7 @@ import {
   verdict,
   roundVerdict,
   checkTargets,
+  checkScope,
   type Round,
   type Pool,
 } from './inspection.ts';
@@ -151,6 +152,9 @@ test('an explicit manual check only offers eligible members with known positive 
     ['A'],
   );
   assert.deepEqual(checkTargets([row, row], quota), []);
+  assert.equal(checkScope([row, row], quota).skipped.get(row.id), '成员记录重复');
+  assert.equal(checkScope([{ ...row, queued: true }], quota).skipped.get(row.id), '已排队');
+  assert.equal(checkScope([row], new Map()).skipped.get(row.id), '额度未知');
 });
 
 test('combined inspections need both grading channels, and objective verdicts follow the helper grading rule', () => {
@@ -159,8 +163,10 @@ test('combined inspections need both grading channels, and objective verdicts fo
   assert.equal(roundVerdict(pass, 6), 'failed');
   assert.equal(
     roundVerdict({ ...pass, visual: { ...visual, score: undefined, reason: 'vision_off' } }, 6),
-    'failed',
+    'unscored',
   );
+  assert.equal(roundVerdict({ ...pass, mode: 'drawing', result: 'ungraded', reason: 'no_objective',
+    visual: { ...visual, score: undefined, reason: 'vision_off' } }, 6), 'unscored');
   assert.equal(
     roundVerdict(
       { ...failure, mode: 'both', visual: { ...visual, score: undefined, reason: 'network_error' } },
