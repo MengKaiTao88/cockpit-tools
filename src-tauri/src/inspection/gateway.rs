@@ -111,7 +111,12 @@ fn sync_t3_gateway_ports(
         let profile = root.join(id).join("cockpit-home");
         if normalize_profile_dir_key(&t3::effective_codex_home(Some(home), None))
             != normalize_profile_dir_key(&profile)
-            || !profile.join(TAKEOVER_OWNERSHIP_FILE).is_file()
+            || ![
+                profile_config_path(&profile),
+                profile.join(TAKEOVER_OWNERSHIP_FILE),
+            ]
+            .iter()
+            .all(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_file()))
             || !fs::canonicalize(&profile).is_ok_and(|actual| {
                 fs::canonicalize(state).is_ok_and(|base| {
                     actual
@@ -125,16 +130,153 @@ fn sync_t3_gateway_ports(
         {
             continue;
         }
-        if let Err(error) = sync_owned_profile_port(&profile, previous_port, current) {
+        let refreshed = match dirs::home_dir() {
+            Some(home) => {
+                refresh_t3_catalog_marker(&profile, &home.join(".codex"), previous_port, current)
+            }
+            None => Ok(()),
+        };
+        if let Err(error) =
+            refreshed.and_then(|()| sync_owned_profile_port(&profile, previous_port, current))
+        {
             result = Err(error);
         }
     }
     result
 }
 
+// Older T3 homes recorded the relative catalog name before pointing the
+// isolated profile at the shared Cockpit catalog. Validate the original
+// fingerprint with just that field restored in memory. Never rewrite TOML
+// here or adopt a different key, endpoint, catalog or provider.
+fn refresh_t3_catalog_marker(
+    profile: &Path,
+    shared: &Path,
+    previous_port: u16,
+    current: &CodexLocalAccessCollection,
+) -> Result<(), String> {
+    let _lease = codex_account::try_acquire_profile_mutation_lease(profile, "t3-catalog-check")?;
+    let path = profile_config_path(profile);
+    let marker = profile.join(TAKEOVER_OWNERSHIP_FILE);
+    let Some(original) = read_optional_profile_file(&path)? else {
+        return Ok(());
+    };
+    let mut doc = crate::modules::codex_config_format::read_codex_config_doc_from_str(&original)?;
+    let catalog = shared.join(CODEX_MANAGED_MODEL_CATALOG_FILE);
+    if doc
+        .get("model_catalog_json")
+        .and_then(|v| v.as_str())
+        .map(Path::new)
+        != Some(catalog.as_path())
+        || !fs::symlink_metadata(&catalog).is_ok_and(|m| m.is_file())
+        || recorded_takeover_ownership_matches(profile, &doc)? != Some(false)
+    {
+        return Ok(());
+    }
+    let Some(provider) = doc
+        .get("model_providers")
+        .and_then(|p| p.get(CODEX_LOCAL_ACCESS_RUNTIME_PROVIDER_ID))
+    else {
+        return Ok(());
+    };
+    let old = build_base_url_with_host(previous_port, current.client_base_url_host);
+    if provider.get("base_url").and_then(|v| v.as_str()) != Some(old.as_str())
+        || current.api_key.is_empty()
+        || provider
+            .get("experimental_bearer_token")
+            .and_then(|v| v.as_str())
+            != Some(current.api_key.as_str())
+    {
+        return Ok(());
+    }
+    let Some(hash) = takeover_connection_hash(&doc) else {
+        return Ok(());
+    };
+    doc["model_catalog_json"] = value(CODEX_MANAGED_MODEL_CATALOG_FILE);
+    let Some(content) = read_optional_profile_file(&marker)? else {
+        return Ok(());
+    };
+    let Ok(mut record) = serde_json::from_str::<TakeoverOwnership>(&content) else {
+        return Ok(());
+    };
+    if takeover_connection_hash(&doc).as_deref() != Some(record.connection_hash.as_str())
+        || read_optional_profile_file(&path)?.as_deref() != Some(original.as_str())
+    {
+        return Ok(());
+    }
+    record.connection_hash = hash;
+    let updated = serde_json::to_string(&record).map_err(|e| e.to_string())?;
+    let expected = Sha256::digest(content.as_bytes()).into();
+    if !write_string_atomic_if_hash_matches(&marker, expected, || Ok(updated))? {
+        return Err("T3 ownership changed during port sync".to_owned());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod port_inspection {
     use super::*;
+
+    #[test]
+    fn shared_t3_catalog_keeps_exact_ownership_and_user_edits() {
+        let temp = tempfile::tempdir().unwrap();
+        let shared = temp.path().join("shared");
+        fs::create_dir_all(&shared).unwrap();
+        let file = CODEX_MANAGED_MODEL_CATALOG_FILE;
+        let catalog = shared.join(file);
+        fs::write(&catalog, "{}").unwrap();
+        let absolute = catalog.to_string_lossy().replace('\\', "/");
+        let current: CodexLocalAccessCollection = serde_json::from_value(json!({
+            "enabled": true, "port": 2456, "apiKey": "fixture", "accountIds": [],
+            "createdAt": 1, "updatedAt": 1,
+        }))
+        .unwrap();
+        let provider = CODEX_LOCAL_ACCESS_RUNTIME_PROVIDER_ID;
+        let old = build_base_url_with_host(1455, current.client_base_url_host);
+        let source = format!("model_catalog_json = '{file}'\nmodel_provider = '{provider}'\nexperimental_realtime_ws_base_url = '{old}'\n[model_providers.{provider}]\nbase_url = '{old}'\nexperimental_bearer_token = 'fixture'\n");
+        for case in ["shared", "custom", "key", "endpoint", "unmarked"] {
+            let profile = temp.path().join(case);
+            fs::create_dir_all(&profile).unwrap();
+            let path = profile_config_path(&profile);
+            fs::write(&path, &source).unwrap();
+            if case != "unmarked" {
+                remember_takeover_ownership(&profile).unwrap();
+            }
+            let marker = profile.join(TAKEOVER_OWNERSHIP_FILE);
+            let before = fs::read(&marker).ok();
+            let changed = source.replace(file, &absolute);
+            let text = match case {
+                "custom" => changed.replace(&absolute, "other.json"),
+                "key" => changed.replace("fixture", "custom"),
+                "endpoint" => changed.replace(&old, "http://localhost:3555/v1"),
+                _ => changed,
+            };
+            fs::write(&path, &text).unwrap();
+            refresh_t3_catalog_marker(&profile, &shared, 1455, &current).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+            if case == "shared" {
+                sync_owned_profile_port(&profile, 1455, &current).unwrap();
+                let doc =
+                    crate::modules::codex_config_format::load_codex_config_doc(&path).unwrap();
+                let new = build_collection_base_url(&current);
+                assert_eq!(doc["model_catalog_json"].as_str(), Some(absolute.as_str()));
+                assert_eq!(
+                    doc["model_providers"][provider]["base_url"].as_str(),
+                    Some(new.as_str())
+                );
+                assert_eq!(
+                    doc["experimental_realtime_ws_base_url"].as_str(),
+                    Some(new.as_str())
+                );
+                assert_eq!(
+                    recorded_takeover_ownership_matches(&profile, &doc).unwrap(),
+                    Some(true)
+                );
+            } else {
+                assert_eq!(fs::read(&marker).ok(), before);
+            }
+        }
+    }
 
     #[test]
     fn sync_enabled_owned_t3_homes_only() {
