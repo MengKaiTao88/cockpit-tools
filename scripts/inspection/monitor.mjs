@@ -672,7 +672,7 @@ export function attach(host) {
       return;
     }
     row.authSignal = null;
-    const eligible = failed && (policy.mode === 'objective' || low);
+    const eligible = policy.mode === 'drawing' ? low : failed && (policy.mode === 'objective' || low);
     if (failed || low) {
       row.passStreak = 0;
       row.failStreak = eligible ? row.failStreak + 1 : 0;
@@ -687,9 +687,9 @@ export function attach(host) {
         retry();
         return;
       }
-      state.status = 'suggested';
+      state.status = policy.mode === 'drawing' ? 'review' : 'suggested';
       endRetry(state);
-      if (!policy.isolate || !fresh.canRemove || !monitor.state.enabled || manual || !compatible()) return;
+      if (policy.mode === 'drawing' || !policy.isolate || !fresh.canRemove || !monitor.state.enabled || manual || !compatible()) return;
       await act('isolate', row, state, fresh, signal);
       if (row.phase === 'isolated' && !state.pending) {
         state.owner = hash([row.accountId, row.memberId, entry.runId, state.basis, row.policy]);

@@ -16,6 +16,8 @@ import { CodexOverviewTabsHeader } from '../../src/components/CodexOverviewTabsH
 import { InspectionPanel, InspectionWorkspace } from '../../src/components/codex/inspection/InspectionPanel';
 import { CODEX_PELICAN_DEFAULT_PROMPT } from '../../src/types/codexPelican';
 import { accountKey } from '../../src/components/codex/inspection/service';
+import { tickAnimation, pauseAnimation } from '../../src/components/codex/inspection/animationRunner';
+import { useCodexPelicanStore } from '../../src/stores/useCodexPelicanStore';
 
 const accounts = [
   { id: 'sample', email: 'sample@example.invalid', name: '模拟成员一' },
@@ -110,6 +112,8 @@ const maskedExports = [];
 const orders = [];
 const configurations = [];
 const cardImages = [];
+const animations = [];
+let nativeBusy = false;
 const safePixel =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP9KobjigAAAABJRU5ErkJggg==';
 const sms = {
@@ -119,6 +123,13 @@ const sms = {
 };
 window.__TAURI_INTERNALS__ = {
   invoke: async (cmd, args) => {
+    if (cmd === 'list_codex_accounts') return accounts;
+    if (cmd === 'codex_local_access_get_state') return { collection: { accountIds: apiIds } };
+    if (cmd === 'codex_pelican_active') return nativeBusy ? { status: 'running' } : null;
+    if (cmd === 'codex_pelican_start') {
+      animations.push(args.request);
+      return { id: 'mock-' + animations.length, revision: 1, status: 'completed', items: [] };
+    }
     if (cmd === 'plugin:dialog|save') return 'mock.json';
     if (cmd === 'save_text_file') {
       maskedExports.push(args.content);
@@ -145,7 +156,9 @@ window.__TAURI_INTERNALS__ = {
       return {
         items: [true, false].map((hasHtml) => ({
           prompt: CODEX_PELICAN_DEFAULT_PROMPT,
-          items: [{ accountId: 'sample', status: 'completed', hasHtml }],
+          model: 'demo-animation', effort: 'medium',
+          items: [{ accountId: 'sample', status: 'completed', hasHtml, startedAt: 1000, finishedAt: 5200,
+            ...(hasHtml && { responseModel: 'demo-returned', usage: { input_tokens: 10, output_tokens: 5 } }) }],
         })),
       };
     if (cmd === 'codex_pelican_artifact')
@@ -902,6 +915,9 @@ async function exercise() {
       cardImages.every((x) => x.account === record.id && ['round1', 'round0'].includes(x.runId)),
     'two images belong to selected member',
   );
+  [...document.querySelectorAll('dialog summary')].find(s => s.textContent === '原生测智历史图').click();
+  await wait();
+  check(has('返回 demo-returned') && has('返回 未上报') && has('4.2 秒 · 15 Token'), 'native model and usage report');
   await click('关闭抽屉');
   await click('测试视觉裁判连通性');
   check(has('合成图片') && !judges.length && writes === 2, 'no account probe on open');
@@ -953,6 +969,70 @@ async function exercise() {
   await click('放弃修改');
   pool.quality.inspection.initialized = true;
   await click('刷新');
+  await click('保存配置');
+  modePicker().value = 'animation';
+  modePicker().dispatchEvent(new Event('change', { bubbles: true }));
+  await wait();
+  check(has('动画定时已关闭') && find('开始一次原生动画').disabled, 'animation opt-in only');
+  await click('全部可用');
+  check(has('已选 2 / 3') && has('额度不足'), 'preview includes excluded members');
+  consent().click();
+  await wait();
+  await pickModel('动画模型预设');
+  check(find('开始一次原生动画').disabled && !animations.length, 'change clears consent');
+  consent().click();
+  await wait();
+  nativeBusy = true;
+  await click('开始一次原生动画');
+  check(!animations.length && has('原生测智正在使用'), 'native batch is never preempted');
+  nativeBusy = false;
+  consent().click();
+  await wait();
+  await click('开始一次原生动画');
+  check(animations.length === 1 && animations[0].model === 'demo-vision' &&
+    animations[0].prompt === CODEX_PELICAN_DEFAULT_PROMPT && animations[0].accountIds.join() === 'sample,second',
+    'manual uses original prompt and exact selection');
+  check(useCodexPelicanStore.getState().visible, 'manual opens native results');
+  useCodexPelicanStore.getState().minimize();
+  await click('原生鹈鹕动画');
+  check(has('已选 2 / 3') && !consent().checked, 'remember manual selection without consent');
+  const animationMode = document.querySelector('dialog option[value="timer"]').parentElement;
+  animationMode.value = 'timer';
+  animationMode.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait();
+  consent().click();
+  await wait();
+  const now = Date.now;
+  let time = now();
+  try {
+    Date.now = () => time;
+    await click('保存并启用动画计划');
+    check(animations.length === 1 && find('暂停动画计划'), 'no initial spend');
+    time += 3600001;
+    await tickAnimation(true);
+    check(animations.length === 1, 'no catchup after restart');
+    time += 3600001;
+    pool.quality.enabled = true;
+    await tickAnimation();
+    pool.quality.enabled = false;
+    check(animations.length === 1, 'assistant timer takes precedence');
+    time += 3600001;
+    accounts[1].requires_reauth = true;
+    accounts[2].quota.weekly_percentage = 90;
+    await Promise.all([tickAnimation(), tickAnimation()]);
+    check(animations.length === 2 && animations[1].accountIds.join() === 'sample', 'no duplicate or scope expansion');
+    check(!useCodexPelicanStore.getState().visible, 'schedule never opens a modal');
+    check(useCodexPelicanStore.getState().active?.id === 'mock-2', 'new scheduled batch replaces completed manual result');
+    pauseAnimation();
+    time += 3600001;
+    await tickAnimation();
+    check(animations.length === 2, 'paused');
+  } finally {
+    Date.now = now;
+    accounts[1].requires_reauth = false;
+    accounts[2].quota.weekly_percentage = 0;
+  }
+  await wait();
   await click('清空记录');
   await click('仅清空本页');
   check(has('恢复显示') && !has('缺少车轮'), 'cleared card is local');
@@ -984,7 +1064,7 @@ async function exercise() {
     checks.length === 2 && checks[1].account === record.id && checks[1].previous === 'round1',
     'only first check in flight',
   );
-  await click('停止全部');
+  await click('停止后台检测');
   await click('停止后续提交');
   finishCheck();
   await wait();

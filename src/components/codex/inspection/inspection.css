@@ -54,6 +54,8 @@
 .inspection-row > * { min-width: 0; }
 .inspection-row button:not(.btn) { color: var(--primary); }
 .inspection-settings { display: grid; gap: 10px; padding: 10px 0; }
+.inspection-animation-people { max-height: 210px; overflow: auto; padding: 6px 10px; background: var(--bg-secondary); border-radius: 8px; }
+.inspection-animation-people label { padding: 5px 0; cursor: pointer; }
 .inspection-settings fieldset, .inspection-drawings {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));

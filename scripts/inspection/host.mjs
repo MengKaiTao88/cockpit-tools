@@ -2,10 +2,10 @@
 // trees remain local, unchanged and never become part of a build artifact.
 import * as modules from 'node:module';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { integrate, loadBank } from './entry.mjs';
 
 const waiting = (_req, res) => {
@@ -31,15 +31,51 @@ function replaceOnce(source, anchor, replacement) {
   return source.slice(0, pos) + replacement + source.slice(pos + anchor.length);
 }
 
+// The console owns /api. Serve only its local production build on the same socket.
+// Never expose the source tree, data folders, Vite dev server or HMR port.
+export function consoleAssets(moduleUrl) {
+  const root = fileURLToPath(new URL('../web/dist', moduleUrl));
+  const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
+    png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
+  return {
+    async middlewares(req, res) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { Allow: 'GET, HEAD' });
+        return res.end();
+      }
+      try {
+        const path = req.url.split('?')[0];
+        const asset = path === '/' ? '/index.html' : path;
+        if (!/^\/(?:index\.html|cockpit\.svg|assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|png|svg|webp))$/.test(asset))
+          throw Error('not found');
+        const file = join(root, asset);
+        if ((await realpath(file)) !== file) throw Error('unexpected link');
+        const bytes = await readFile(file);
+        res.writeHead(200, {
+          'Content-Type': types[asset.split('.').pop()],
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-cache',
+          'Content-Length': bytes.length,
+        });
+        res.end(req.method === 'HEAD' ? undefined : bytes);
+      } catch {
+        res.writeHead(404);
+        res.end();
+      }
+    },
+    async close() {},
+  };
+}
+
 export function prepareSources([web, helper], keys, integrator = integrate) {
   web = web.replace(/^#![^\r\n]*/, '');
   const vite = web.indexOf('const vite = await createViteServer(');
   const start = web.indexOf('const server = http.createServer(');
   if (vite < 0 || start <= vite || !web.includes('async function shutdown(')) genericFailure();
-  // The UI lives in Cockpit. Do not start a Vite server or its external HMR listener.
   web =
     web.slice(0, vite) +
-    'const vite={middlewares:(_req,res)=>{res.writeHead(404);res.end()},close:async()=>{}};\n' +
+    'import {consoleAssets as localConsoleAssets} from ' + JSON.stringify(import.meta.url) +
+    ';\nconst vite=localConsoleAssets(import.meta.url);\n' +
     web.slice(start);
   web = replaceOnce(web, 'server.listen(requestedPort, requestedHost, () => {', 'queueMicrotask(() => {');
   web += '\nexport {shutdown as close};\n';

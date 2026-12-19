@@ -1907,6 +1907,9 @@ async fn update_gateway_endpoint(change: EndpointChange) -> Result<CodexLocalAcc
     }
     drop(lifecycle);
     emit_local_access_state_updated();
+    if !matches!(change, EndpointChange::Scope(_)) && port != previous.0 {
+        schedule_t3_port_sync(previous.0);
+    }
     if matches!(change, EndpointChange::Random) {
         ensure_local_access_profile_takeovers_from_runtime().await?;
     } else if let Some(current) = gateway_runtime().lock().await.collection.as_ref() {

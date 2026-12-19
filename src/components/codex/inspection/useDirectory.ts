@@ -24,6 +24,7 @@ export type Person = {
   plan: string;
   quota: string;
   hasQuota?: boolean;
+  requiresAuth?: boolean;
   selected?: boolean;
   inApi?: boolean;
 };
@@ -74,6 +75,7 @@ export async function directory({
             .map((w) => (w.label === 'Weekly' ? '周' : w.label) + ' ' + w.percentage + '%')
             .join(' · '),
           hasQuota: wins.length ? wins.every((w) => w.percentage > 0) : undefined,
+          requiresAuth: !!a.requires_reauth,
         };
         return [key, card] as const;
       }),

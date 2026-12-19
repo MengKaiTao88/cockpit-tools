@@ -70,6 +70,7 @@ function EvidenceCard({
   id,
   round,
   prior = false,
+  incomparable = false,
   threshold,
   checking = false,
   started,
@@ -79,6 +80,7 @@ function EvidenceCard({
   id: string;
   round?: Round;
   prior?: boolean;
+  incomparable?: boolean;
   threshold: number;
   checking?: boolean;
   started?: number | null;
@@ -101,7 +103,7 @@ function EvidenceCard({
     <div className="ci-evidence">
       <div className="ci-spread">
         <span className="ci-mut">{prior ? '上一次' : skipped ? '历史结果' : '最近一次'}</span>
-        <Badge status={status} round={round} />
+        {incomparable ? <Tag>无可比记录</Tag> : <Badge status={status} round={round} />}
       </div>
       {round?.runId && v?.hasImage ? (
         <Preview key={id + round.runId} id={id} round={round} card />
@@ -120,6 +122,7 @@ function EvidenceCard({
       <p className={failed ? 'ci-bad' : ''}>
         {round
           ? reason || (v && v.score == null ? score(v) : conclusion(round))
+          : incomparable ? '检测条件不同，可在账号历史查看'
           : checking
             ? '等待本轮结果'
             : prior
@@ -318,6 +321,7 @@ export function QualityPage({
   return (
     <>
       <QualitySettings
+        people={people}
         pool={pool}
         running={running}
         counts={counts}
@@ -417,7 +421,8 @@ export function QualityPage({
               {excluded.has(p.key) && <small className="ci-mut">上批跳过 · {excluded.get(p.key)}</small>}
               <EvidenceCard id={p.key} round={last} threshold={threshold} checking={status === 'testing'}
                 started={row?.checkStartedAt} queued={row?.queued} skipped={excluded.get(p.key)} />
-              <EvidenceCard id={p.key} round={prior} threshold={threshold} prior />
+              <EvidenceCard id={p.key} round={prior} threshold={threshold} prior
+                incomparable={!cleared && !!last && !prior && (row?.history.length ?? 0) > 1} />
             </article>
           );
         })}

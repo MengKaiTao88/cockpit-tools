@@ -2,6 +2,17 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { candidate, validate, preview } = require('./upstream.cjs');
 const base = { baseline: 'v1.6.2', upstream: 'a'.repeat(40) };
+test('gateway integration refuses extra changes, moved anchors and unrelated modules', () => {
+  const { verifyGatewayHook } = require('./upstream.cjs');
+  const file = 'src-tauri/src/modules/codex_local_access_collection.rs';
+  const original = 'async fn ensure_gateway_matches_runtime_locked() -> Result<(), String> {';
+  const hook = 'include!("../inspection/gateway.rs");\n\nasync fn ensure_gateway_with_fallback_locked() -> Result<(), String> {';
+  verifyGatewayHook(file, original, hook);
+  assert.throws(() => verifyGatewayHook(file, original, hook + 'more'));
+  assert.throws(() => verifyGatewayHook(file, original + original, hook));
+  assert.throws(() => verifyGatewayHook(file, 'changed', hook));
+  assert.throws(() => verifyGatewayHook('other', original, hook));
+});
 test('managed build preserves native identity and never inherits official updates', () => {
   const { full } = require('./upstream.cjs');
   const cfg = require('./full.conf.json');

@@ -14,6 +14,8 @@ export type Selections = {
   policy?: Policy;
 };
 export function SettingsForm({
+  animation,
+  animationEnabled,
   quality,
   presets,
   done,
@@ -21,6 +23,8 @@ export function SettingsForm({
   remember,
   toggle = false,
 }: {
+  animation: () => void;
+  animationEnabled: boolean;
   presets: Presets;
   quality: Pool['quality'];
   done: () => void;
@@ -86,6 +90,7 @@ export function SettingsForm({
   };
   const legacyRisk = !ext && enabled && edit.bankMode === 'custom' && customCount <= 1 && s.actionEnabled;
   const blocked =
+    (enabled && animationEnabled) ||
     legacyRisk ||
     saving ||
     incomplete ||
@@ -249,8 +254,10 @@ export function SettingsForm({
         />{' '}
         启用定时智力巡检
       </label>
+      {enabled && animationEnabled && <p role="alert">请先暂停原生动画计划，避免重复检测。</p>}
       {ext && policy && (
         <PolicyFields
+          animation={animation}
           ext={{ ...ext, targets: preview?.targets ?? ext.targets }}
           policy={policy}
           settings={{ ...s, customCount }}

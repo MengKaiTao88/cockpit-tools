@@ -38,6 +38,42 @@ function full(config, official) {
   assert.equal(config.bundle.createUpdaterArtifacts, false);
   assert.equal(config.bundle.windows.nsis.installMode, 'currentUser');
 }
+// The only native integration points are the gateway recovery wrapper and
+// a notification after a successful manual port change. Compare all other
+// bytes against the selected tag, including everything around both hooks.
+const gatewayHooks = new Map([
+  ['src-tauri/src/modules/codex_local_access_collection.rs', [
+    'async fn ensure_gateway_matches_runtime_locked() -> Result<(), String> {',
+    'include!("../inspection/gateway.rs");\n\nasync fn ensure_gateway_with_fallback_locked() -> Result<(), String> {',
+  ]],
+  ['src-tauri/src/modules/codex_local_access_commands.rs', [
+    '    emit_local_access_state_updated();\n    if matches!(change, EndpointChange::Random) {',
+    `    emit_local_access_state_updated();
+    if !matches!(change, EndpointChange::Scope(_)) && port != previous.0 {
+        schedule_t3_port_sync(previous.0);
+    }
+    if matches!(change, EndpointChange::Random) {`,
+  ]],
+]);
+function verifyGatewayHook(file, upstream, working) {
+  assert.ok(gatewayHooks.has(file), `Unexpected protected edit: ${file}`);
+  const [anchor, replacement] = gatewayHooks.get(file);
+  assert.equal(upstream.split(anchor).length, 2, `Gateway integration changed: ${file}`);
+  assert.ok(working.replace(/\r\n/g, '\n') === upstream.replace(anchor, replacement),
+    `Unexpected change outside the gateway hook: ${file}`);
+}
+function verifyProtected(resolved) {
+  const changed = git('diff', '--no-renames', '--name-only', resolved, '--', 'src-tauri/src/commands',
+    'src-tauri/src/modules', 'src/services', 'src/stores', 'src/components/codex/pelican',
+    'src/components/account-guide', 'src/pages/CodexAddAccountDialog.tsx',
+    'src/pages/useCodexAccountsBaseController.tsx').split('\n');
+  assert.deepEqual(changed.sort(), [...gatewayHooks.keys()].sort(), 'Unexpected protected paths');
+  for (const file of changed) {
+    assert.ok(fs.lstatSync(file).isFile());
+    const upstream = execFileSync('git', ['show', `${resolved}:${file}`], { encoding: 'utf8' });
+    verifyGatewayHook(file, upstream, fs.readFileSync(file, 'utf8'));
+  }
+}
 function prepare() {
   const base = JSON.parse(fs.readFileSync(file));
   const env = process.env;
@@ -61,10 +97,8 @@ function prepare() {
   validate(desired, resolved, JSON.parse(fs.readFileSync('package.json')).version);
   // Compare with the selected official tag *after* the trial merge. Accept upstream
   // changes, but never ship local edits to native account, login or test implementations.
-  git('diff', '--quiet', resolved, '--', 'src-tauri/src/commands', 'src-tauri/src/modules',
-    'src/services', 'src/stores', 'src/components/codex/pelican', 'src/components/account-guide',
-    'src/pages/CodexAddAccountDialog.tsx', 'src/pages/useCodexAccountsBaseController.tsx');
-  console.log('Official commands, modules, services, stores, account guide, add dialog and manual tests unchanged.');
+  verifyProtected(resolved);
+  console.log('Verified both gateway hooks. All other protected upstream code unchanged.');
   preview(require('./preview.conf.json'));
   full(require('./full.conf.json'), JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json')));
   const version = desired.baseline.slice(1) + '-enhanced.' + env.GITHUB_RUN_ID;
@@ -72,5 +106,5 @@ function prepare() {
   fs.writeFileSync(file, JSON.stringify(build, null, 2) + '\n');
   console.log('Preview sources:', build);
 }
-module.exports = { candidate, validate, preview, full };
+module.exports = { candidate, validate, preview, full, verifyProtected, verifyGatewayHook };
 if (require.main === module) prepare();

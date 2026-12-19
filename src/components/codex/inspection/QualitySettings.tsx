@@ -1,4 +1,5 @@
 import { useCodexPelicanStore } from '../../../stores/useCodexPelicanStore';
+import { isPelicanRunning } from '../../../types/codexPelican';
 import { questionLabel } from './benchmarks';
 import { ModelPicker, useInspectionPresets } from './ModelPicker';
 import { useState } from 'react';
@@ -6,6 +7,9 @@ import { Brain, ChevronDown, ChevronUp, Eye, Play, Power, RefreshCw, Square, Tra
 import type { Pool } from './inspection';
 import { SettingsForm, type Draft, type Selections } from './SettingsForm';
 import { JudgeForm } from './JudgeForm';
+import { AnimationForm } from './AnimationForm';
+import { useAnimation, pauseAnimation } from './animationRunner';
+import type { Directory } from './useDirectory';
 import { Drawer } from './Drawer';
 import { labelText } from './labels';
 import { Button, Header, Tag, clock, type Tone, toneClass } from './WorkspaceUI';
@@ -14,6 +18,7 @@ import { Button, Header, Tag, clock, type Tone, toneClass } from './WorkspaceUI'
 type Pending = Selections & { baseline: string; version?: string };
 let pending: Pending | undefined;
 type Props = {
+  people: Directory;
   pool: Pool;
   running?: boolean;
   counts: [string, number | string, Tone][];
@@ -26,6 +31,7 @@ type Props = {
 };
 
 export function QualitySettings({
+  people,
   pool,
   running,
   counts,
@@ -48,7 +54,9 @@ export function QualitySettings({
   };
   const [draft, edit] = useState<Pending | undefined>(() => pending);
   const [expanded, expand] = useState(true);
-  const [dialog, open] = useState<'save' | 'toggle' | 'judge'>();
+  const animation = useAnimation();
+  const nativeRunning = useCodexPelicanStore(s => isPelicanRunning(s.active));
+  const [dialog, open] = useState<'save' | 'toggle' | 'judge' | 'animation'>();
   const baseline = JSON.stringify([s, ext?.policy, q.enabled, ext?.initialized]);
   const stale = draft && baseline !== draft.baseline;
   const current = draft?.edit ?? initial;
@@ -108,7 +116,7 @@ export function QualitySettings({
         </Button>
       </Header>
       <p className="ci-desc">
-        生效配置 · 请求 {s.model}（{s.effort}）逐个检查有额度的账号。
+        后台巡检 · 请求 {s.model}（{s.effort}）逐个检查有额度的账号。
         {ext?.initialized ? '低分先复测，网络失败不计入降智。' : '当前沿用原助手策略。'}
         {ext?.provider && (ext.policy.vision ? ' 视觉评分已开启。' : ' 已配置裁判，巡检尚未开启视觉评分。')}
       </p>
@@ -116,12 +124,12 @@ export function QualitySettings({
         {!pool.readOnly && (
           <>
             <Button icon={Square} onClick={stop}>
-              停止全部{testing ? ' (' + testing + ')' : ''}
+              停止后台检测{testing ? ' (' + testing + ')' : ''}
             </Button>
             <Button
               icon={Play}
               kind="primary"
-              disabled={!writer || busy || !!stale}
+              disabled={!writer || busy || !!stale || !!animation.next || nativeRunning}
               onClick={() =>
                 draft || (ext && (!ext.initialized || ext.needsReview || ext.scopeChanged)) ? open('save') : check()
               }
@@ -130,6 +138,9 @@ export function QualitySettings({
             </Button>
           </>
         )}
+        <Button onClick={() => open('animation')} disabled={busy}>
+          原生鹈鹕动画
+        </Button>
         <Button icon={RefreshCw} onClick={refresh}>
           {labelText('refresh', '刷新')}
         </Button>
@@ -139,6 +150,12 @@ export function QualitySettings({
           </Button>
         )}
       </div>
+      {animation.next && <div className="ci-flex ci-notice">
+        原生动画 · {animation.plan?.keys.length} 个账号 · 下次 {clock(animation.next)}
+        <Button onClick={pauseAnimation}>暂停动画计划</Button>
+      </div>}
+      {animation.message && <small role="status">原生动画 · {animation.message}</small>}
+      {nativeRunning && <p className="ci-notice">原生测智执行中，请在原生结果页查看进度或停止。后台批量检测暂不可用。</p>}
       <div className="ci-flex ci-numbers">
         {counts.map(([title, count, tone]) => (
           <span className="ci-count" key={title}>
@@ -214,7 +231,7 @@ export function QualitySettings({
             <Button kind="flat" onClick={() => useCodexPelicanStore.getState().open([])}>
               原生账号测智
             </Button>
-            <small>动画、糖果推理和自由提问可在原生账号测智中手动对比。</small>
+            <small>原生动画独立运行，视觉裁判仅用于静态绘图。</small>
           </div>
           <div className="ci-flex ci-editorfoot">
             {!pool.readOnly && (
@@ -258,6 +275,8 @@ export function QualitySettings({
       {writer && (dialog === 'save' || dialog === 'toggle') && (
         <Drawer title={labelText('inspectionSettings', '巡检设置')} close={() => open(undefined)}>
           <SettingsForm
+            animation={() => open('animation')}
+            animationEnabled={!!animation.next}
             presets={presets}
             quality={q}
             draft={selections}
@@ -269,6 +288,12 @@ export function QualitySettings({
               refresh();
             }}
           />
+        </Drawer>
+      )}
+      {dialog === 'animation' && (
+        <Drawer title="原生鹈鹕动画" close={() => open(undefined)}>
+          <AnimationForm pool={pool} people={people} defaults={current} presets={presets}
+            close={() => open(undefined)} />
         </Drawer>
       )}
       {dialog === 'judge' && (

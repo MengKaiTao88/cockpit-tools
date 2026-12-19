@@ -57,7 +57,10 @@ async function mockSources(root) {
 import http from 'node:http';
  const requestedPort=4399,requestedHost='127.0.0.1';
  const vite = await createViteServer({});
- const server = http.createServer(async (req, res) => {res.end(JSON.stringify({pid:process.pid,kind:'jobs'}))});
+ const server = http.createServer(async (req, res) => {
+   if (!req.url.startsWith('/api/')) return vite.middlewares(req,res);
+   res.end(JSON.stringify({pid:process.pid,kind:'jobs'}))
+ });
  server.listen(requestedPort, requestedHost, () => {});
  async function shutdown(){server.close()}
  `;
@@ -89,6 +92,21 @@ test('one process owns both loopback interfaces, repeated start does not launch 
     const urls = host.ports.map((port) => 'http://127.0.0.1:' + port);
     const get = (url) => fetch(url + '/api/test').then((r) => r.json());
     assert.deepEqual(await get(urls[0]), { pid: process.pid, kind: 'jobs' });
+    const dist = join(root, 'app', 'web', 'dist');
+    assert.equal((await fetch(urls[0])).status, 404);
+    await mkdir(join(dist, 'assets'), { recursive: true });
+    await writeFile(join(dist, 'index.html'), '<main>Mock console</main>');
+    await writeFile(join(dist, 'assets', 'index-test.js'), 'void 0');
+    const index = await fetch(urls[0] + '/#login');
+    assert.equal(index.status, 200);
+    assert.match(index.headers.get('content-type'), /text\/html/);
+    assert.match(await index.text(), /Mock console/);
+    const js = await fetch(urls[0] + '/assets/index-test.js?v=2');
+    assert.equal(await js.text(), 'void 0');
+    assert.match(js.headers.get('content-type'), /javascript/);
+    for (const path of ['/src/console-server.mjs', '/assets/..%2findex.html', '/assets/a.js.map', '/data/state.json'])
+      assert.equal((await fetch(urls[0] + path)).status, 404);
+    assert.equal((await fetch(urls[0], { method: 'POST' })).status, 405);
     assert.deepEqual(await get(urls[1]), { pid: process.pid, kind: 'pool' });
     await assert.rejects(runUnified({ ...options, ports: [0, host.ports[1]] }), { code: 'EADDRINUSE' });
     assert.equal((await get(urls[0])).kind, 'jobs');

@@ -36,6 +36,7 @@ import { CodexSwitchProgressModal } from './components/CodexSwitchProgressModal'
 import { CodexCliDaemonNotice } from './components/CodexCliDaemonNotice';
 import { CodexInstanceLaunchProgressModal } from './components/CodexInstanceLaunchProgressModal';
 import { CodexPelicanHost } from './components/codex/pelican/CodexPelicanHost';
+import { startAnimationTimer } from './components/codex/inspection/animationRunner';
 import { AnnouncementHost } from './components/AnnouncementCenter';
 import { TopCenterPromoBanner } from './components/TopCenterPromoBanner';
 import type { QuickSettingsType } from './components/QuickSettingsPopover';
@@ -712,6 +713,10 @@ function isWindowsPlatform(): boolean {
 }
 
 function MainApp() {
+  useEffect(() => {
+    if (getCurrentWindow().label === 'main' && inspectionBuild.channel === 'full-v1')
+      return startAnimationTimer();
+  }, []);
   const { t } = useTranslation();
   const isLinux = /^linux\b/i.test(navigator.platform);
   const sideNavLayoutMode = useSideNavLayoutStore((state) => state.mode);

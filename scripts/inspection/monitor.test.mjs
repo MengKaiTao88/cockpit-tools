@@ -285,6 +285,18 @@ test('conflicting evidence or visual-only failure cannot isolate, even after rep
   await assert.rejects(h.save({ mode: 'drawing', isolate: true }));
 });
 
+test('drawing-only low scores reach review threshold without touching membership', async () => {
+  const h = assistant();
+  await h.save({ mode: 'drawing' });
+  await h.tick();
+  assert.equal(h.row.inspection.status, 'retest');
+  h.advance(2);
+  await h.tick();
+  assert.equal(h.row.failStreak, 2);
+  assert.equal(h.row.inspection.status, 'review');
+  assert.deepEqual(h.events, ['drawing', 'score', 'drawing', 'score']);
+});
+
 test('counts new members, honors protections and keeps the current baseline across a settings reload', async () => {
   const h = assistant();
   h.members.push(

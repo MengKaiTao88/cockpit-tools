@@ -17,7 +17,8 @@ const limits = [
   ['recoveryMinutes', '恢复观察间隔（分）', 1, 1440],
 ] as const;
 
-export function PolicyFields({ ext, policy, change, settings, bank }: {
+export function PolicyFields({ ext, policy, change, settings, bank, animation }: {
+  animation: () => void;
   ext: Extension; policy: Policy; change: (p: Policy) => void; settings: Settings; bank: string;
 }) {
   const drawing = policy.mode !== 'objective';
@@ -26,11 +27,12 @@ export function PolicyFields({ ext, policy, change, settings, bank }: {
   const update = (patch: Partial<Policy>) => change({ ...policy, ...patch });
   return <>
     <fieldset>
-      <label>{labelText('mode', '检测内容')}<select value={policy.mode} onChange={e => update({
+      <label>{labelText('mode', '检测内容')}<select value={policy.mode} onChange={e => e.target.value === 'animation' ? animation() : update({
         benchmark: e.target.value === 'drawing' ? undefined : policy.benchmark,
         mode: e.target.value as Policy['mode'], vision: false, isolate: false, restore: false,
       })}>
-        <option value="objective">{labelText('objective', '客观题')}</option><option value="drawing">{labelText('pelican', '鹈鹕绘图')}</option>
+        <option value="objective">{labelText('objective', '客观题')}</option><option value="drawing">静态鹈鹕绘图</option>
+        <option value="animation">原生鹈鹕动画（独立设置）</option>
         <option value="both">{labelText('both', '客观题 + 绘图')}</option>
       </select></label>
       {limits.map(([key, label, min, max]) => <label key={key}>{labelText(key, label)}

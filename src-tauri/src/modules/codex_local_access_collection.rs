@@ -2663,7 +2663,9 @@ async fn persist_recovered_local_access_port(new_port: u16) -> Result<u16, Strin
     Ok(previous_port)
 }
 
-async fn ensure_gateway_matches_runtime_locked() -> Result<(), String> {
+include!("../inspection/gateway.rs");
+
+async fn ensure_gateway_with_fallback_locked() -> Result<(), String> {
     let mut last_error = None;
     for attempt in 0..=LOCAL_ACCESS_PORT_RECOVERY_ATTEMPTS {
         match ensure_gateway_matches_runtime_once_locked().await {

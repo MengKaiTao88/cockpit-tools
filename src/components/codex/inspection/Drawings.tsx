@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { artifactPelican, historyPelican } from '../../../services/codexPelicanService';
 import { CODEX_PELICAN_DEFAULT_PROMPT } from '../../../types/codexPelican';
 import { accountKey } from './service';
+import { usageText } from './Evidence';
 
 // Parse XML in a detached document. Only inert vector geometry can reach an
 // image decoder. Never attach model-generated HTML or a live SVG to the webview.
@@ -37,7 +38,17 @@ export function staticDrawing(html: string | null) {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clean));
 }
 
-type Drawing = { at: number; model: string; effort: string; src: string | null };
+type Drawing = { at: number; model: string; returned?: string; effort: string; src: string | null; metrics: string };
+function nativeTokens(usage: unknown) {
+  if (!usage || typeof usage !== 'object') return;
+  const record = usage as Record<string, unknown>;
+  const read = (snake: string, camel: string) => {
+    const value = record[snake] ?? record[camel];
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  };
+  const input = read('input_tokens', 'inputTokens'), output = read('output_tokens', 'outputTokens');
+  return read('total_tokens', 'totalTokens') ?? (input != null && output != null ? input + output : undefined);
+}
 export function Drawings({ id }: { id: string }) {
   const [rows, setRows] = useState<Drawing[]>();
   const [error, setError] = useState(false);
@@ -52,7 +63,9 @@ export function Drawings({ id }: { id: string }) {
           if (closed) return;
           if (item.provider || await accountKey(item.accountId) !== id) continue;
           const artifact = item.status === 'completed' && item.hasHtml ? await artifactPelican(batch.id, item.id) : null;
-          records.push({ at: item.finishedAt ?? batch.createdAt, model: batch.model,
+          records.push({ at: item.finishedAt ?? batch.createdAt, model: batch.model, returned: item.responseModel,
+            metrics: usageText(nativeTokens(item.usage), item.startedAt != null && item.finishedAt != null &&
+              item.finishedAt >= item.startedAt ? item.finishedAt - item.startedAt : undefined),
             effort: batch.effort, src: staticDrawing(artifact?.html ?? null) });
           break;
         }
@@ -70,7 +83,7 @@ export function Drawings({ id }: { id: string }) {
       ? '最近 20 批测智中没有该账号的默认鹈鹕题。'
       : <div className="inspection-drawings">{rows.map((row, i) =>
         <figure key={i}>
-          <figcaption>{i ? '上一轮' : '最近一轮'} · {new Date(row.at).toLocaleString()} · {row.model} / {row.effort}</figcaption>
+          <figcaption>{i ? '上一轮' : '最近一轮'} · {new Date(row.at).toLocaleString()} · 请求 {row.model} / {row.effort} · 返回 {row.returned || '未上报'} · {row.metrics}</figcaption>
           {row.src ? <img src={row.src} alt="鹈鹕绘图静态预览" /> : <p>缺图或无法安全预览，未判分</p>}
         </figure>)}</div>}
   </section>;
