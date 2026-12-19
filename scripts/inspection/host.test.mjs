@@ -1,14 +1,42 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { runUnified } from './host.mjs';
+import { consoleAssets, runUnified } from './host.mjs';
 import { createHash } from 'node:crypto';
 
 const hash = (text) => createHash('sha256').update(text).digest('hex');
+test('a redirected installation root works but links inside the web tree stay private', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'console-path-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const app = join(root, 'installed', 'app');
+  const dist = join(app, 'web', 'dist');
+  const alias = join(root, 'alias');
+  const outside = join(root, 'outside');
+  await mkdir(dist, { recursive: true });
+  await mkdir(outside);
+  await writeFile(join(dist, 'index.html'), 'fixture');
+  await writeFile(join(outside, 'other.js'), 'private');
+  await symlink(join(root, 'installed'), alias, 'junction');
+  await symlink(outside, join(dist, 'assets'), 'junction');
+  const url = pathToFileURL(join(alias, 'app', 'src', 'console-server.mjs'));
+  const web = consoleAssets(url);
+  const request = async (path, method = 'GET') => {
+    const result = {};
+    await web.middlewares({ url: path, method }, {
+      writeHead(status) { result.status = status; },
+      end(bytes) { result.body = bytes?.toString(); },
+    });
+    return result;
+  };
+  assert.deepEqual(await request('/'), { status: 200, body: 'fixture' });
+  assert.deepEqual(await request('/index.html', 'HEAD'), { status: 200, body: undefined });
+  assert.deepEqual(await request('/assets/other.js'), { status: 404, body: undefined });
+});
+
 test('the PM2 fork wrapper starts only its configured entry, even when imported from a module', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'mock-fork-'));
   t.after(() => rm(dir, { recursive: true, force: true }));

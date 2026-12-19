@@ -2,7 +2,7 @@
 // trees remain local, unchanged and never become part of a build artifact.
 import * as modules from 'node:module';
 import { createServer } from 'node:http';
-import { readFile, realpath } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,7 +34,7 @@ function replaceOnce(source, anchor, replacement) {
 // The console owns /api. Serve only its local production build on the same socket.
 // Never expose the source tree, data folders, Vite dev server or HMR port.
 export function consoleAssets(moduleUrl) {
-  const root = fileURLToPath(new URL('../web/dist', moduleUrl));
+  const app = fileURLToPath(new URL('../', moduleUrl));
   const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
     png: 'image/png', webp: 'image/webp', woff2: 'font/woff2' };
   return {
@@ -48,8 +48,16 @@ export function consoleAssets(moduleUrl) {
         const asset = path === '/' ? '/index.html' : path;
         if (!/^\/(?:index\.html|cockpit\.svg|assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|png|svg|webp))$/.test(asset))
           throw Error('not found');
-        const file = join(root, asset);
-        if ((await realpath(file)) !== file) throw Error('unexpected link');
+        // Windows can use a short name or junction above the installed app.
+        // Reject links at every level below it without comparing path spellings.
+        let file = app;
+        const parts = ['web', 'dist', ...asset.slice(1).split('/')];
+        for (const [i, part] of parts.entries()) {
+          file = join(file, part);
+          const stat = await lstat(file);
+          if (i === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())
+            throw Error('unexpected asset path');
+        }
         const bytes = await readFile(file);
         res.writeHead(200, {
           'Content-Type': types[asset.split('.').pop()],
