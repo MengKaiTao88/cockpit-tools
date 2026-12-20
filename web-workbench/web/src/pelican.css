@@ -1,0 +1,305 @@
+/* Scoped styles from the approved 4399 layout. */
+
+.ws-pelican .pelican *{box-sizing:border-box}
+.ws-pelican .pelican,.ws-pelican .pelican dialog{--ink:#172a49;--sub:#637694;--line:#dce5f1;--blue:#225fe9;--paper:#fff;--canvas:#f4f7fc;--pale:#eaf1ff;--good:#008668;--bad:#cf3b4a;--warning:#ad620d;--shadow:0 2px 5px #18386305;color:var(--ink);font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+.ws-pelican .pelican button,.ws-pelican .pelican input,.ws-pelican .pelican select{font:inherit;color:inherit;min-width:0}
+.ws-pelican .pelican button,.ws-pelican .pelican select,.ws-pelican .pelican input[type=checkbox]{cursor:pointer}
+.ws-pelican .pelican button{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;padding:0 12px;height:33px;border:1px solid var(--line);background:var(--paper);border-radius:7px;font-weight:500;transition:background .15s,color .15s}
+.ws-pelican .pelican button:hover{background:var(--pale);color:var(--blue)}
+.ws-pelican .pelican button:focus-visible,.ws-pelican .pelican input:focus-visible,.ws-pelican .pelican select:focus-visible{outline:2px solid #628ffd;outline-offset:1px}
+.ws-pelican .pelican button:disabled{opacity:.45;cursor:default}
+.ws-pelican .pelican svg.icon{width:16px;height:16px;flex:none;vertical-align:middle}
+.ws-pelican .pelican .primary{background:var(--blue);color:white;border-color:var(--blue);font-weight:600;box-shadow:0 2px 5px #2563eb24}
+.ws-pelican .pelican .primary:hover{background:#144ed3;color:white}
+.ws-pelican .pelican .plain{border:0;background:transparent;padding:0 5px;color:var(--sub)}
+.ws-pelican .pelican .blue{color:var(--blue)}
+.ws-pelican .pelican .row{display:flex;align-items:center;gap:9px}
+.ws-pelican .pelican .between{justify-content:space-between}
+.ws-pelican .pelican .push{margin-left:auto}
+.ws-pelican .pelican .wrap{flex-wrap:wrap}
+.ws-pelican .pelican .note,.ws-pelican .pelican small{color:var(--sub);font-size:12px}
+.ws-pelican .pelican strong,.ws-pelican .pelican b,.ws-pelican .pelican h1,.ws-pelican .pelican h2,.ws-pelican .pelican h3{font-weight:650;margin:0}
+.ws-pelican .pelican .dot{display:inline-block;height:7px;width:7px;border-radius:50%;background:currentColor;vertical-align:1px}
+.ws-pelican .pelican .ok{color:var(--good)}
+.ws-pelican .pelican{padding:23px clamp(18px,2.15vw,44px);max-width:1700px;margin:auto}
+.ws-pelican .pelican .panel,.ws-pelican .pelican article{background:var(--paper);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}
+.ws-pelican .pelican .panel{padding:17px 19px}
+.ws-pelican .pelican .title{gap:10px;flex-wrap:wrap}
+.ws-pelican .pelican .brain{display:grid;place-items:center;color:var(--blue);background:var(--pale);width:34px;height:34px;border-radius:10px}
+.ws-pelican .pelican .brain svg.icon{width:21px;height:21px}
+.ws-pelican .pelican h1{font-size:19px;letter-spacing:-.5px}
+.ws-pelican .pelican .pause{border:0;background:#f1f4f9;color:#627492;font-size:12px;border-radius:17px;height:26px;padding:0 10px}
+.ws-pelican .pelican .pause.on{background:#e3f8f1;color:var(--good)}
+.ws-pelican .pelican .pause .icon{width:14px}
+.ws-pelican .pelican .toolbar{flex-wrap:wrap;gap:7px}
+.ws-pelican .pelican .summary{display:flex;align-items:center;gap:0;flex-wrap:wrap;margin:14px 0 0;color:var(--sub)}
+.ws-pelican .pelican .summary button{border:0;background:none;padding:0 17px;border-right:1px solid var(--line);border-radius:0;height:19px;gap:7px}
+.ws-pelican .pelican .summary button:first-child{padding-left:0}
+.ws-pelican .pelican .summary button:last-child{border-right:0}
+.ws-pelican .pelican .summary b{font-size:16px;color:var(--ink)}
+.ws-pelican .pelican .summary button:hover{color:var(--blue)}
+.ws-pelican .pelican .summary b.ok{color:var(--good)}
+.ws-pelican .pelican .summary b.bad{color:var(--bad)}
+.ws-pelican .pelican .summary b.fail{color:var(--warning)}
+.ws-pelican .pelican .fields{display:grid;grid-template-columns:1.3fr .8fr 1.08fr .9fr .8fr 1.24fr 1.35fr;gap:11px}
+.ws-pelican .pelican .fields label{font-size:12px;color:#576c8c;display:block;min-width:0;font-weight:550}
+.ws-pelican .pelican .fields select,.ws-pelican .pelican .fields input,.ws-pelican .pelican .search{width:100%;height:34px;background:#fbfcff;border:1px solid #d7e0ed;border-radius:7px;padding:0 9px;font-size:13px;display:block;margin-top:6px;font-weight:400;color:var(--ink)}
+.ws-pelican .pelican .fields select{appearance:none;padding-right:24px;background:#fbfcff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' stroke='%23657592' stroke-width='1.7' fill='none'/%3E%3C/svg%3E") no-repeat right 9px center}
+.ws-pelican .pelican #config{border-top:1px solid #e7edf5;padding-top:14px;margin-top:15px}
+.ws-pelican .pelican .bottom{margin-top:13px;gap:10px;flex-wrap:wrap}
+.ws-pelican .pelican .bottom .note{display:inline-flex;align-items:center;gap:6px}
+.ws-pelican .pelican .bottom button{height:31px;font-size:12px}
+.ws-pelican .pelican .saved{color:var(--good)}
+.ws-pelican .pelican .bar{margin:17px 0 13px;flex-wrap:wrap;gap:10px}
+.ws-pelican .pelican .tabs{background:white;border:1px solid var(--line);padding:3px;border-radius:9px;display:flex;gap:2px;max-width:100%}
+.ws-pelican .pelican .tabs button,.ws-pelican .pelican .filters button{background:transparent;border:none;color:#526684;height:29px;padding:0 11px}
+.ws-pelican .pelican .tabs .active,.ws-pelican .pelican .filters .active{color:var(--blue);background:var(--pale);font-weight:650}
+.ws-pelican .pelican .tabs small{color:inherit}
+.ws-pelican .pelican .filters{display:flex;gap:2px}
+.ws-pelican .pelican .filters button{font-size:12px;padding:0 10px}
+.ws-pelican .pelican .filters button:hover,.ws-pelican .pelican .tabs button:hover{color:var(--blue)}
+.ws-pelican .pelican .search{width:182px;margin:0;display:flex;align-items:center;gap:7px;background:#fff;color:var(--sub)}
+.ws-pelican .pelican .search input{width:100%;font-size:12px;border:0;outline:none}
+.ws-pelican .pelican .search:focus-within{border-color:var(--blue)}
+.ws-pelican .pelican .search input::placeholder{color:#8999b0}
+.ws-pelican .pelican .right{margin-left:auto}
+.ws-pelican .pelican .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px;align-items:start}
+.ws-pelican .pelican article{padding:13px;min-width:0;overflow:hidden}
+.ws-pelican .pelican article.selected{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+.ws-pelican .pelican .email{font-size:13px;font-weight:650;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;letter-spacing:-.12px}
+.ws-pelican .pelican .who{gap:7px}
+.ws-pelican .pelican .who input,.ws-pelican .pelican .checker{margin:0;width:15px;height:15px;flex:none;accent-color:var(--blue)}
+.ws-pelican .pelican .plan{color:var(--blue);background:#edf3ff;padding:2px 6px;font-size:10px;border-radius:5px;font-weight:700}
+.ws-pelican .pelican .plan.pro{color:#7752bf;background:#f1edff}
+.ws-pelican .pelican .meta{margin:8px 0 11px;gap:5px;font-size:11px;color:var(--sub)}
+.ws-pelican .pelican .meta .icon{width:13px;height:13px}
+.ws-pelican .pelican .returned{font-size:11px;color:var(--sub);margin:-4px 0 8px;display:flex;align-items:center;gap:5px}
+.ws-pelican .pelican .returned .icon{height:12px;width:12px}
+.ws-pelican .pelican .meter{color:var(--sub);margin-left:auto;font-size:11px}
+.ws-pelican .pelican .badge{display:inline-flex;align-items:center;gap:4px;border-radius:5px;font-size:11px;font-weight:600;padding:3px 7px;line-height:1.4;background:#eff3fa;color:#627691;white-space:nowrap}
+.ws-pelican .pelican .badge.good{color:#008464;background:#e0f7ef}
+.ws-pelican .pelican .badge.bad{color:#cc354b;background:#ffebee}
+.ws-pelican .pelican .badge.fail{color:#b2690c;background:#fff2dc}
+.ws-pelican .pelican .badge.blue{color:var(--blue);background:var(--pale)}
+.ws-pelican .pelican .round{padding-top:11px;border-top:1px solid #e6ebf3}
+.ws-pelican .pelican .round+.round{margin-top:12px}
+.ws-pelican .pelican .cap{font-size:12px;color:#425a7b;margin-bottom:8px}
+.ws-pelican .pelican .cap b{font-size:12px}
+.ws-pelican .pelican .picture{position:relative;width:100%;height:auto;aspect-ratio:1.64;overflow:hidden;border-radius:8px;display:block;padding:0;background:#f5f8fc;border:none;color:#536986}
+.ws-pelican .pelican .picture:hover{background:#eef3fb}
+.ws-pelican .pelican .art{width:100%;height:100%;display:block}
+.ws-pelican .pelican .picture .zoom{position:absolute;right:6px;bottom:6px;background:#13294399;color:white;border-radius:5px;display:grid;place-items:center;width:21px;height:21px}
+.ws-pelican .pelican .zoom .icon{width:13px}
+.ws-pelican .pelican .time{margin:7px 0 4px;display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--sub)}
+.ws-pelican .pelican .time .icon{width:12px;height:12px;margin-right:3px;vertical-align:-2px}
+.ws-pelican .pelican .usage{color:#486385;font-size:11.5px;display:flex;align-items:center;gap:4px;justify-content:space-between}
+.ws-pelican .pelican .usage b{color:var(--ink);font-size:12px;font-weight:600}
+.ws-pelican .pelican .verdict{color:#435a79;font-size:12px;margin-top:6px;line-height:1.55}
+.ws-pelican .pelican .verdict.bad{color:var(--bad)}
+.ws-pelican .pelican .verdict.fail{color:#a96711}
+.ws-pelican .pelican .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1px dashed #ccdaeb;border-radius:8px;font-size:12px}
+.ws-pelican .pelican .empty .icon{width:24px;height:24px;color:#94a9c0}
+.ws-pelican .pelican .previous .picture{aspect-ratio:1.89}
+.ws-pelican .pelican .actions{gap:4px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:12px;padding-top:9px}
+.ws-pelican .pelican .actions button{height:26px;font-size:12px;padding-inline:7px;gap:3px}
+.ws-pelican .pelican .actions .plain{padding-inline:1px}
+.ws-pelican .pelican .actions .icon{width:14px;height:14px}
+.ws-pelican .pelican .footer{margin:15px 0 0;color:var(--sub);font-size:12px}
+.ws-pelican .pelican .zero{grid-column:1/-1;padding:64px 0;text-align:center;color:var(--sub)}
+.ws-pelican .pelican dialog{padding:19px;border:1px solid var(--line);background:var(--paper);border-radius:15px;width:min(92%,640px);box-shadow:0 18px 70px #0b224b35;max-height:760px;overflow:auto}
+.ws-pelican .pelican dialog::backdrop{background:#152c5066}
+.ws-pelican .pelican dialog h2{font-size:17px}
+.ws-pelican .pelican dialog .columns{display:grid;gap:13px;grid-template-columns:1fr 1fr;margin:15px 0}
+.ws-pelican .pelican dialog .picture{cursor:default}
+.ws-pelican .pelican dialog .line{border-bottom:1px solid var(--line);padding:10px 0}
+.ws-pelican .pelican dialog p{margin:10px 0;color:#536984}
+.ws-pelican .pelican .msg{background:#edf4ff;color:var(--blue);font-size:12px;padding:9px 12px;border-radius:7px;margin-top:11px}
+.ws-pelican .pelican .msg:empty,.ws-pelican .pelican [hidden]{display:none!important}
+.ws-pelican .pelican .demo{font-size:11px;color:#687b97;letter-spacing:.3px}
+@media(max-width:1470px){
+.ws-pelican .pelican .grid{gap:10px}
+.ws-pelican .pelican{padding:18px}
+.ws-pelican .pelican .panel{padding:16px}
+.ws-pelican .pelican article{padding:11px}
+.ws-pelican .pelican .fields{gap:8px}
+.ws-pelican .pelican .fields input,.ws-pelican .pelican .fields select{font-size:12px}
+.ws-pelican .pelican .usage,.ws-pelican .pelican .meta,.ws-pelican .pelican .meter{font-size:11px}
+.ws-pelican .pelican .email{font-size:12px}}
+@media(max-width:1349px){
+.ws-pelican .pelican .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ws-pelican .pelican .fields{grid-template-columns:1.3fr .8fr 1.08fr .95fr .8fr 1.1fr 1.2fr}
+.ws-pelican .pelican .summary button{padding:0 12px}}
+@media(max-width:1200px){
+.ws-pelican .pelican .fields{grid-template-columns:1.2fr .8fr 1fr 1fr}
+.ws-pelican .pelican .fields label:nth-child(6){grid-column:span 2}
+.ws-pelican .pelican .bar{gap:8px}
+.ws-pelican .pelican .search{width:150px}}
+@media(max-width:950px){
+.ws-pelican .pelican .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ws-pelican .pelican{padding:14px}
+.ws-pelican .pelican .title{gap:7px}
+.ws-pelican .pelican .title .toolbar{margin-left:auto}
+.ws-pelican .pelican .panel{padding:14px}
+.ws-pelican .pelican .title h1{font-size:17px}
+.ws-pelican .pelican .summary button{font-size:12px;padding:0 10px}
+.ws-pelican .pelican .summary b{font-size:14px}
+.ws-pelican .pelican .bar .right{display:contents}
+.ws-pelican .pelican .filters{order:3;width:100%;gap:5px}
+.ws-pelican .pelican .filters button{height:26px}
+.ws-pelican .pelican .search{margin-left:auto;width:180px}
+.ws-pelican .pelican .toolbar button{font-size:12px;padding:0 9px;gap:5px}
+.ws-pelican .pelican .title .pause{font-size:11px}
+.ws-pelican .pelican .toolbar .hideSmall{display:none}
+.ws-pelican .pelican .bottom{gap:7px}
+.ws-pelican .pelican .bottom .note{font-size:11px}
+.ws-pelican .pelican .bottom button{padding:0 9px}
+.ws-pelican .pelican .bar{margin:12px 0 10px}}
+@media(max-width:785px){
+.ws-pelican .pelican{padding:11px}
+.ws-pelican .pelican .grid{gap:8px}
+.ws-pelican .pelican article{padding:10px}
+.ws-pelican .pelican .panel{padding:12px}
+.ws-pelican .pelican .toolbar button{padding:0 8px}
+.ws-pelican .pelican .title .brain{width:28px;height:28px}
+.ws-pelican .pelican .title .brain .icon{width:18px;height:18px}
+.ws-pelican .pelican .summary button{padding:0 9px;gap:5px}
+.ws-pelican .pelican .bottom .note.long,.ws-pelican .pelican .title .hideSmall{display:none}
+.ws-pelican .pelican .fields label{font-size:11.5px}
+.ws-pelican .pelican .fields input,.ws-pelican .pelican .fields select{margin-top:4px;height:31px}
+.ws-pelican .pelican .title,.ws-pelican .pelican .toolbar{gap:6px}
+.ws-pelican .pelican .bottom button,.ws-pelican .pelican .toolbar button{height:30px}
+.ws-pelican .pelican .email{font-size:12px}
+.ws-pelican .pelican .meta,.ws-pelican .pelican .meter,.ws-pelican .pelican .usage,.ws-pelican .pelican .time{font-size:10.8px}
+.ws-pelican .pelican .usage b{font-size:11px}
+.ws-pelican .pelican .cap b,.ws-pelican .pelican .cap{font-size:11.5px}
+.ws-pelican .pelican .badge{padding:2px 5px}
+.ws-pelican .pelican .plan{padding:2px 4px}
+.ws-pelican .pelican .picture{aspect-ratio:1.59}
+.ws-pelican .pelican .round{padding-top:9px}}
+@media(max-width:680px){
+.ws-pelican .pelican .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ws-pelican .pelican .title .toolbar{margin-left:0}
+.ws-pelican .pelican .fields{grid-template-columns:1fr 1fr}
+.ws-pelican .pelican .fields label:nth-child(6){grid-column:auto}
+.ws-pelican .pelican .fields label:last-child{grid-column:1/-1}
+.ws-pelican .pelican .summary{gap:8px 0}
+.ws-pelican .pelican .bar .search{width:100%;order:3}
+.ws-pelican .pelican .tabs{width:100%}
+.ws-pelican .pelican .tabs button{flex:1}
+.ws-pelican .pelican .filters{justify-content:space-between;gap:0}
+.ws-pelican .pelican .filters button{padding:0 7px}
+.ws-pelican .pelican{padding:9px}
+.ws-pelican .pelican .bottom .note{display:none}
+.ws-pelican .pelican .bottom button.push{margin-left:0}
+.ws-pelican .pelican .footer{flex-wrap:wrap}
+.ws-pelican .pelican dialog .columns{grid-template-columns:1fr}
+.ws-pelican .pelican .toolbar{width:100%}
+.ws-pelican .pelican .toolbar .primary{margin-left:auto}
+.ws-pelican .pelican .who{gap:4px}}
+@media(max-width:455px){
+.ws-pelican .pelican .grid{grid-template-columns:1fr}
+.ws-pelican .pelican .who .email{font-size:14px}
+.ws-pelican .pelican .meta,.ws-pelican .pelican .meter,.ws-pelican .pelican .time,.ws-pelican .pelican .usage{font-size:12px}
+.ws-pelican .pelican article{padding:14px}
+.ws-pelican .pelican .previous .picture{aspect-ratio:1.64}
+.ws-pelican .pelican .title .toolbar{justify-content:space-between}
+.ws-pelican .pelican .title .toolbar .primary{margin-left:0}
+.ws-pelican .pelican .summary button{font-size:11px;padding:0 7px}
+.ws-pelican .pelican .summary button:nth-child(5){padding-left:0}
+.ws-pelican .pelican .title h1{font-size:16px}
+.ws-pelican .pelican .bottom{justify-content:space-between}}
+
+/* Keep the shared navigation functional at the reference breakpoints. */
+.ws-shell.ws-pelican{--rail:198px;--bar:58px;--gutter:23px;background:#f4f7fc;color:#172a49;--primary:#225fe9;--border:#dce5f1;--accent:#eaf1ff;font-family:"Segoe UI","Microsoft YaHei",sans-serif;}
+.ws-pelican .wb-main{padding:0;max-width:none}
+.ws-pelican .wb-footer{display:none}
+.ws-pelican .ws-top{gap:9px;font-size:13px}
+.ws-pelican .ws-top strong{font-weight:650}
+.ws-pelican .ws-top .ws-finder{width:215px;font-size:12px;height:33px;margin-right:8px}
+.ws-pelican .ws-top .ws-profile span{width:30px;height:30px}
+.ws-pelican .ws-profile>svg,.ws-pelican .ws-nav-group [data-count]::after{display:none}
+.ws-pelican .ws-rail{padding:22px 13px 16px}
+.ws-pelican .ws-rail .ws-brand{font-size:23px;letter-spacing:-.7px;gap:10px;padding-left:10px}
+.ws-pelican .ws-brand svg{width:34px;height:34px;background:var(--primary)}
+.ws-pelican .ws-links{padding:31px 0 20px;gap:28px}
+.ws-pelican .ws-nav-group button{padding:0 12px;height:40px;line-height:1.5;font-size:14px;font-weight:500;border-radius:7px}
+.ws-pelican .ws-nav-group [aria-current=page]{font-weight:650}
+.ws-pelican .ws-nav-group svg{width:17px;height:17px;color:inherit}
+.ws-pelican .pelican dialog{margin:auto;max-height:min(90dvh,760px);overflow-wrap:anywhere}
+.ws-pelican .pelican dialog .picture{cursor:zoom-in}
+.ws-pelican .pelican .art{object-fit:contain;background:white}
+.ws-pelican .pelican .full{width:100%;max-height:64dvh;object-fit:contain;margin:14px 0}
+.ws-pelican .pelican .clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ws-pelican .pelican .meter{flex-shrink:0}
+.ws-pelican .pelican .time svg{display:inline}
+.ws-pelican .pelican .picture .empty{padding:0;margin:0;width:100%}
+.ws-pelican .pelican .msg.error{background:#fff0f0;color:#ae3030}
+.ws-pelican .pelican .summary{row-gap:6px;flex-direction:row}
+.ws-pelican .pelican #multi{margin-bottom:10px}
+.ws-pelican .pelican .footer{flex-wrap:wrap}
+.ws-pelican .pelican .footer .more{height:29px;padding:0;border:none;background:none}
+.ws-pelican .pelican .filters{flex-wrap:wrap}
+.ws-pelican .pelican .plan{max-width:42%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.ws-pelican .pelican .zoom{pointer-events:none}
+.ws-pelican .pelican .usage{flex-wrap:wrap}
+.ws-pelican .pelican .bar .right{flex-wrap:wrap}
+.ws-pelican .pelican .round .verdict{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-pelican .pelican dialog .verdict{white-space:normal}
+.ws-pelican .pelican dialog .columns{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ws-pelican .pelican .columns .round{margin:0}
+.ws-pelican .pelican .clock{font-size:12px;color:var(--sub)}
+.ws-pelican .legacy-quality{padding:0 var(--gutter) 24px}
+@media(max-width:1470px){.ws-shell.ws-pelican{--rail:174px}}
+@media(min-width:681px) and (max-width:1200px){
+ .ws-shell.ws-pelican{--rail:58px}
+ .ws-pelican .ws-rail{display:flex;padding:14px 8px}
+ .ws-pelican .ws-rail .ws-brand{font-size:0;padding:0;gap:0;justify-content:center}
+ .ws-pelican .ws-desktop-toggle{display:inline-flex}
+ .ws-pelican .ws-mobile-toggle,.ws-pelican .ws-nav-group :is(p,span),.ws-pelican .ws-connection :is(span,small,svg:last-of-type){display:none}
+ .ws-pelican .ws-nav-group button,.ws-pelican .ws-connection{padding:0;display:flex;justify-content:center}
+ .ws-pelican .ws-connection{padding-top:13px}
+ .ws-pelican .ws-links{padding-top:15px;gap:20px}
+ .ws-pelican .ws-nav-group+.ws-nav-group{border-top:1px solid var(--border);padding-top:14px}
+}
+@media(max-width:950px){.ws-shell.ws-pelican{--bar:49px;--gutter:14px}}
+@media(min-width:681px) and (max-width:785px){
+ .ws-shell.ws-pelican{--rail:46px}
+ .ws-pelican .ws-rail{padding:13px 5px}
+ .ws-pelican .ws-brand svg{width:29px;height:29px}
+ .ws-pelican .ws-nav-group button{height:34px}
+ .ws-pelican .ws-top .ws-finder{width:155px}
+ .ws-pelican .ws-finder kbd{display:none}
+}
+@media(min-width:681px){
+ .ws-shell.ws-pelican.ws-compact{--rail:0px}
+ .ws-pelican.ws-compact .ws-rail{display:none}
+}
+@media(max-width:680px){
+ .ws-shell.ws-pelican{--rail:0px}
+ .ws-pelican .pelican dialog .columns{grid-template-columns:1fr}
+ .ws-pelican .ws-top .ws-finder{width:auto;background:none;border:none;padding:0}
+ .ws-pelican .ws-finder :is(span,kbd),.ws-pelican .ws-top .ws-brand{display:none}
+ .ws-pelican .ws-top strong{display:block}
+ .ws-pelican .pelican .toolbar{gap:4px}
+ .ws-pelican .pelican .toolbar button{padding:0 6px}
+}
+.ws-pelican .pelican .live-round .live-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;background:#eff5ff;color:var(--blue);border:1px solid #dce9ff}
+.ws-pelican .pelican .live-round .live-box .icon{width:24px;height:24px;stroke-width:1.8}
+.ws-pelican .pelican .live-round .elapsed{font-size:15px;font-variant-numeric:tabular-nums}
+.ws-pelican .pelican .waiting .live-box{background:#f5f8fc;color:var(--sub);border-color:var(--line)}
+.ws-pelican .pelican .live-round .time{flex-wrap:wrap;gap:3px}
+.ws-pelican .pelican .summary b.blue{color:var(--blue)}
+.ws-pelican .pelican .batch-progress{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ws-pelican .pelican .batch-progress progress{accent-color:var(--blue);height:8px;flex:1;min-width:72px}
+.ws-pelican .pelican .batch-progress button{height:20px;margin-left:auto}
+@keyframes pelican-rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.ws-pelican .pelican .rotating{animation:pelican-rotate 1.6s linear infinite}}
+
+.ws-pelican .pelican .bottom .timeout-setting{display:inline-flex;white-space:nowrap}
+.ws-pelican .pelican .timeout-setting input{width:67px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:#fbfcff;color:var(--ink);height:30px}
+
+.ws-pelican .pelican .native-prompt{margin:10px 0 2px;padding:8px 12px;color:var(--ink);background:var(--pale);border-radius:7px;line-height:1.7}
+.ws-pelican .pelican .native-prompt b{color:var(--blue);margin-right:6px}
+
+.ws-pelican .pelican .review-tools{margin:6px 0;gap:6px}
+.ws-pelican .pelican .review-tools button{height:27px;font-size:12px;padding:0 9px}

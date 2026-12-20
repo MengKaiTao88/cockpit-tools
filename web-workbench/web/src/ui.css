@@ -1,0 +1,51 @@
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@source "./";
+@custom-variant dark (&:is(.dark *));
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+:root {
+  --radius: .625rem;
+  --background: #f7f8fa; --foreground: #19242b;
+  --card: #ffffff; --card-foreground: #19242b;
+  --popover: #ffffff; --popover-foreground: #19242b;
+  --primary: #0e777b; --primary-foreground: #ffffff;
+  --secondary: #f0f3f5; --secondary-foreground: #33434e;
+  --muted: #f0f3f5; --muted-foreground: #73808b;
+  --accent: #e9f2f3; --accent-foreground: #0b6c70;
+  --destructive: #ba3e48; --border: #e1e6eb; --input: #dce2e8; --ring: #0e777b;
+  --success: #187d63; --warning: #a16b17; --info: #3a6ba5;
+  --legacy-muted: #73808b; --green: #0e777b; --green-strong: #096267; --green-soft: #e9f5f3;
+  --ink: #19242b; --line: #e1e6eb; --surface: #fff;
+  --danger: #ba3e48; --danger-soft: #fff1f2;
+  --amber: #a16b17; --amber-soft: #fff8e9; --blue: #3a6ba5; --blue-soft: #eef4fc;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground; }
+  button:not(:disabled), [role="switch"]:not(:disabled) { cursor: pointer; }
+}
